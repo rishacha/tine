@@ -1,0 +1,53 @@
+[package]
+name = "tine-sync"
+description = "Self-hosted git sync server for Tine (OIDC login, per-repo RBAC, git smart-HTTP)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "tine-sync"
+path = "src/main.rs"
+
+[lib]
+name = "tine_sync"
+path = "src/lib.rs"
+
+[dependencies]
+# HTTP server
+axum = { version = "0.8", features = ["macros"] }
+tokio = { version = "1", features = ["full"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace", "limit"] }
+
+# Serialization / shared workspace crates
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+
+# Storage (bundled SQLite — no system libsqlite3 needed)
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# Auth: password/token hashing, randomness, base64, signed session cookies
+argon2 = "0.5"
+rand = "0.8"
+base64 = "0.22"
+hmac = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+
+# OIDC (Authentik) — discovery + code flow + userinfo over reqwest
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "cookies"] }
+url = "2"
+
+# Time, logging, errors, config
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+anyhow = "1"
+thiserror = "2"
+clap = { version = "4", features = ["derive", "env"] }
+
+[dev-dependencies]
+tempfile = "3"

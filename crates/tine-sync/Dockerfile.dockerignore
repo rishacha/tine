@@ -1,0 +1,11 @@
+# Keep the build context small (the Dockerfile lives in crates/tine-sync but the
+# context is the repo root).
+target/
+node_modules/
+dist/
+.git/
+.gitlab/
+docs/
+**/*.log
+*.png
+*.svg

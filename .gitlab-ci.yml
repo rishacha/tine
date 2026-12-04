@@ -1,0 +1,37 @@
+# GitLab CI: build the tine-sync server image and push it to the GitLab
+# container registry.
+#
+# Uses **Kaniko** — no Docker daemon, no DinD service, no privileged job. The
+# job container builds the image from the Dockerfile and pushes it directly.
+#
+# The push targets the *internal* registry endpoint (the GitLab container on the
+# compose `backend` network) because the public `registry.rocky.home` route sits
+# behind Authentik forward-auth, which a non-browser docker client cannot
+# complete. Set the CI/CD variable `TINE_SYNC_PUSH_REGISTRY` to that internal
+# address, e.g. `172.18.0.30:5050` (the GitLab container's static backend IP).
+# The registry's token realm (`https://gitlab.rocky.home`) is still reachable,
+# so `--skip-tls-verify` covers its mkcert cert.
+
+stages:
+  - image
+
+tine-sync:image:
+  stage: image
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  rules:
+    - if: $CI_COMMIT_BRANCH
+  script:
+    - PUSH_REGISTRY="${TINE_SYNC_PUSH_REGISTRY:-$CI_REGISTRY}"
+    - IMAGE="${PUSH_REGISTRY}/${CI_PROJECT_PATH}"
+    - mkdir -p /kaniko/.docker
+    - |
+      echo "{\"auths\":{\"${PUSH_REGISTRY}\":{\"username\":\"${CI_REGISTRY_USER}\",\"password\":\"${CI_JOB_TOKEN}\"}}}" > /kaniko/.docker/config.json
+    - /kaniko/executor
+        --context "${CI_PROJECT_DIR}"
+        --dockerfile "${CI_PROJECT_DIR}/crates/tine-sync/Dockerfile"
+        --destination "${IMAGE}:${CI_COMMIT_SHORT_SHA}"
+        --destination "${IMAGE}:latest"
+        --insecure
+        --skip-tls-verify
