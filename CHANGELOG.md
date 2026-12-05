@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Fixed
+
+- On a Wayland session with no real display attached — a streaming or headless output, such as the writeback connector a Sunshine host uses — Tine now renders through X11 instead of Wayland. WebKitGTK laid the page out for a viewport far larger than the window there, so the interface appeared unstyled with tiny text and a YouTube embed painted black instead of showing its player. An ordinary desktop is unaffected. `TINE_X11=1` forces the fallback and `TINE_X11=0` disables it. Verified on Linux (Hyprland, Sunshine virtual output, WebKitGTK 2.54.3); the fallback is skipped when no X server is reachable.
+
 ## [0.9.3] - 2026-11-26
 
 ### Fixed

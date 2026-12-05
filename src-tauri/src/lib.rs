@@ -49,6 +49,8 @@ mod ios_folder_picker;
 mod linux_gpu;
 mod linux_inline_preedit;
 #[cfg(target_os = "linux")]
+mod linux_wayland;
+#[cfg(target_os = "linux")]
 mod linux_window_identity;
 #[cfg(test)]
 mod load_wait_guard_tests;
@@ -664,6 +666,12 @@ pub fn run() {
     // DMABUF workaround by default; explicit user overrides take precedence.
     #[cfg(target_os = "linux")]
     linux_gpu::configure();
+
+    // A Wayland session on a virtual/headless output misrenders in WebKitGTK
+    // (unstyled UI, black media embeds). Fall back to X11 before GTK/WebKit
+    // initializes; an ordinary desktop is left alone (linux_wayland).
+    #[cfg(target_os = "linux")]
+    linux_wayland::configure();
 
     // Wayland resolves the shell/titlebar icon by matching a window app ID to a
     // desktop-entry basename. Packages ship that identity themselves; the raw
