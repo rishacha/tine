@@ -17,6 +17,9 @@ dist
 .DS_Store
 *.swp
 
+# direnv (the flake dev shell cache)
+/.direnv/
+
 # Local scratch
 /scratch
 /artifacts/
