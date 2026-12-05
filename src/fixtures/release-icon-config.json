@@ -61,6 +61,9 @@
       "versionCode": 9003
     },
     "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      },
       "deb": {
         "recommends": ["libayatana-appindicator3-1"],
         "desktopTemplate": "tine.desktop",
