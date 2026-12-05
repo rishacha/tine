@@ -314,6 +314,12 @@ guard the ADR 0013 duplicate-instance caret/focus invariant.
 - Prefer the **raw binary** over an AppImage on Linux — an AppImage's bundled graphics libraries can
   clash with the host GPU and silently drop you to (slow) software rendering. The `.deb`/`.rpm`
   packages use your system's drivers and don't have this problem.
+- **On a Wayland session with no real display attached** — a streaming host such as Sunshine, or a
+  headless compositor output — Tine renders through X11 (XWayland) instead of Wayland. WebKitGTK
+  lays the page out for a viewport far larger than the window there, which shows the interface
+  unstyled with tiny text and paints a YouTube embed black instead of showing its player. An
+  ordinary desktop is unaffected. Set `TINE_X11=0` to stay on Wayland, or `TINE_X11=1` to force the
+  fallback; the fallback is skipped when no X server is reachable.
 
 ### Troubleshooting a bad startup (debug mode)
 
