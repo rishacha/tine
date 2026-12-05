@@ -153,10 +153,23 @@ jobs:
         if: startsWith(matrix.platform, 'ubuntu-')
         run: |
           sudo apt-get update
+          # GStreamer plugins are dlopen'd, not linked, so linuxdeploy cannot find
+          # them by dependency analysis. `bundle.linux.appimage.bundleMediaFramework`
+          # (src-tauri/tauri.conf.json) runs linuxdeploy-plugin-gstreamer, which
+          # copies whatever sits in this build machine's
+          # /usr/lib/x86_64-linux-gnu/gstreamer-1.0 into the AppImage and installs
+          # the AppRun hook that points GST_PLUGIN_SYSTEM_PATH_1_0 at it. Without
+          # these packages the AppImage ships no media backend: black <video> and
+          # dead YouTube embeds on any host whose compiled-in plugin path does not
+          # exist (NixOS, where /usr/lib/x86_64-linux-gnu is absent).
+          # Deliberately no gstreamer1.0-plugins-ugly: GPL, and nothing a YouTube
+          # embed needs lives there.
           sudo apt-get install -y \
             libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
             libayatana-appindicator3-dev patchelf \
             build-essential curl wget file libssl-dev libxdo-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-libav \
             webkit2gtk-driver xvfb xauth xdotool openbox x11-utils weston zsync faketime
 
       - uses: emscripten-core/setup-emsdk@6ab9eb1bda2574c4ddb79809fc9247783eaf9021 # v14
