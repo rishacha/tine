@@ -5,8 +5,8 @@
 //! * Web sessions — a signed cookie (`user_id.expiry.hmac`) for the admin UI.
 
 use axum::http::HeaderMap;
-use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
@@ -24,12 +24,11 @@ pub fn generate_token() -> String {
 
 /// argon2 hash of a token, for storage. Never store the token itself.
 pub fn hash_token(token: &str) -> anyhow::Result<String> {
-    use argon2::password_hash::{SaltString, PasswordHasher};
+    use argon2::password_hash::{PasswordHasher, SaltString};
     use argon2::Argon2;
     let mut salt_bytes = [0u8; 16];
     rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut salt_bytes);
-    let salt = SaltString::encode_b64(&salt_bytes)
-        .map_err(|e| anyhow::anyhow!("salt: {e}"))?;
+    let salt = SaltString::encode_b64(&salt_bytes).map_err(|e| anyhow::anyhow!("salt: {e}"))?;
     let hash = Argon2::default()
         .hash_password(token.as_bytes(), &salt)
         .map_err(|e| anyhow::anyhow!("hash: {e}"))?
@@ -51,8 +50,13 @@ pub fn verify_token(token: &str, stored_hash: &str) -> bool {
 
 /// `(username, token)` from an `Authorization: Basic ...` header.
 pub fn basic_credentials(headers: &HeaderMap) -> Option<(String, String)> {
-    let value = headers.get(axum::http::header::AUTHORIZATION)?.to_str().ok()?;
-    let encoded = value.strip_prefix("Basic ").or_else(|| value.strip_prefix("basic "))?;
+    let value = headers
+        .get(axum::http::header::AUTHORIZATION)?
+        .to_str()
+        .ok()?;
+    let encoded = value
+        .strip_prefix("Basic ")
+        .or_else(|| value.strip_prefix("basic "))?;
     let decoded = STANDARD.decode(encoded.trim()).ok()?;
     let text = String::from_utf8(decoded).ok()?;
     let (user, pass) = text.split_once(':')?;

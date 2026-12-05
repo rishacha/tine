@@ -6,7 +6,7 @@
 //! strict `application/x-git-*-{advertisement,result}` content types.
 
 use axum::body::{Body, Bytes};
-use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
+use axum::http::{header, HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
@@ -76,10 +76,18 @@ pub async fn serve(state: &AppState, req: GitRequest<'_>) -> Result<Response, an
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
-    if let Some(ct) = req.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()) {
+    if let Some(ct) = req
+        .headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+    {
         cmd.env("CONTENT_TYPE", ct);
     }
-    if let Some(gp) = req.headers.get("Git-Protocol").and_then(|v| v.to_str().ok()) {
+    if let Some(gp) = req
+        .headers
+        .get("Git-Protocol")
+        .and_then(|v| v.to_str().ok())
+    {
         cmd.env("HTTP_GIT_PROTOCOL", gp);
     }
 
@@ -127,7 +135,9 @@ fn parse_cgi(out: &[u8]) -> (StatusCode, Vec<(String, String)>, Vec<u8>) {
             continue;
         };
         let key = String::from_utf8_lossy(&line[..colon]).trim().to_string();
-        let value = String::from_utf8_lossy(&line[colon + 1..]).trim().to_string();
+        let value = String::from_utf8_lossy(&line[colon + 1..])
+            .trim()
+            .to_string();
         if key.eq_ignore_ascii_case("status") {
             let code = value
                 .split_whitespace()

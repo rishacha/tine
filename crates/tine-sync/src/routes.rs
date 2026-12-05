@@ -1,15 +1,15 @@
 //! HTTP routing: git smart-HTTP endpoints (Basic/PAT) and the web admin UI (OIDC).
 
-use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Form, Path, Query, State};
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
+use axum::Router;
 use serde::Deserialize;
 
 use crate::auth;
-use crate::db::{Role, valid_repo_name};
+use crate::db::{valid_repo_name, Role};
 use crate::git_backend::{self, GitRequest, Service};
 use crate::html;
 use crate::state::AppState;
@@ -32,7 +32,10 @@ pub fn router(state: AppState) -> Router {
         .route("/logout", get(logout))
         .route("/repos", post(create_repo))
         .route("/repos/{owner}/{repo}/members", post(add_member))
-        .route("/repos/{owner}/{repo}/members/{user}/delete", post(remove_member))
+        .route(
+            "/repos/{owner}/{repo}/members/{user}/delete",
+            post(remove_member),
+        )
         .route("/tokens", post(create_token))
         .route("/tokens/{id}/delete", post(delete_token))
         .layer(DefaultBodyLimit::max(max_body))
@@ -99,7 +102,18 @@ async fn git_info_refs(
     let Some(service) = query_service(uri.query()) else {
         return (StatusCode::BAD_REQUEST, "unsupported git service").into_response();
     };
-    git_dispatch(state, owner, repo, service, method, uri, headers, Bytes::new(), true).await
+    git_dispatch(
+        state,
+        owner,
+        repo,
+        service,
+        method,
+        uri,
+        headers,
+        Bytes::new(),
+        true,
+    )
+    .await
 }
 
 async fn git_upload_pack(
@@ -110,7 +124,18 @@ async fn git_upload_pack(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    git_dispatch(state, owner, repo, Service::UploadPack, method, uri, headers, body, false).await
+    git_dispatch(
+        state,
+        owner,
+        repo,
+        Service::UploadPack,
+        method,
+        uri,
+        headers,
+        body,
+        false,
+    )
+    .await
 }
 
 async fn git_receive_pack(
@@ -121,7 +146,18 @@ async fn git_receive_pack(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    git_dispatch(state, owner, repo, Service::ReceivePack, method, uri, headers, body, false).await
+    git_dispatch(
+        state,
+        owner,
+        repo,
+        Service::ReceivePack,
+        method,
+        uri,
+        headers,
+        body,
+        false,
+    )
+    .await
 }
 
 fn query_service(query: Option<&str>) -> Option<Service> {
@@ -269,13 +305,16 @@ async fn oauth_start(State(state): State<AppState>) -> Response {
     let url = oidc.authorize_url(&state_token, &nonce);
 
     let mut resp = Redirect::to(&url).into_response();
-    let secure = if state.secure_cookies() { "; Secure" } else { "" };
+    let secure = if state.secure_cookies() {
+        "; Secure"
+    } else {
+        ""
+    };
     for (name, value) in [
         ("tine_sync_oauth_state", state_token),
         ("tine_sync_oauth_nonce", nonce),
     ] {
-        let cookie =
-            format!("{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600{secure}");
+        let cookie = format!("{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600{secure}");
         if let Ok(hv) = HeaderValue::from_str(&cookie) {
             resp.headers_mut().append(header::SET_COOKIE, hv);
         }
@@ -351,11 +390,8 @@ async fn oauth_callback(
     }
 
     let mut resp = Redirect::to("/").into_response();
-    let cookie = auth::session_set_cookie(
-        &app.config.session_secret,
-        user.id,
-        app.secure_cookies(),
-    );
+    let cookie =
+        auth::session_set_cookie(&app.config.session_secret, user.id, app.secure_cookies());
     if let Ok(hv) = HeaderValue::from_str(&cookie) {
         resp.headers_mut().append(header::SET_COOKIE, hv);
     }
@@ -441,7 +477,10 @@ async fn create_repo(
         Ok(r) => r,
         Err(e) => {
             if e.to_string().contains("UNIQUE") {
-                return (StatusCode::CONFLICT, "a repository with that name already exists")
+                return (
+                    StatusCode::CONFLICT,
+                    "a repository with that name already exists",
+                )
                     .into_response();
             }
             return crate::error::AppError::internal(e).into_response();
@@ -496,10 +535,16 @@ async fn add_member(
     let Some(role) = Role::parse(&form.role) else {
         return (StatusCode::BAD_REQUEST, "invalid role").into_response();
     };
-    let target = match app.db.user_by_username(&form.username.trim().to_lowercase()) {
+    let target = match app
+        .db
+        .user_by_username(&form.username.trim().to_lowercase())
+    {
         Ok(Some(u)) => u,
         Ok(None) => {
-            return (StatusCode::BAD_REQUEST, "no user with that username (they must sign in once)")
+            return (
+                StatusCode::BAD_REQUEST,
+                "no user with that username (they must sign in once)",
+            )
                 .into_response();
         }
         Err(e) => return crate::error::AppError::internal(e).into_response(),
@@ -572,7 +617,3 @@ async fn delete_token(
     let _ = app.db.delete_token(user.id, id);
     Redirect::to("/").into_response()
 }
-
-
-
-

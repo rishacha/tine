@@ -8,7 +8,11 @@ use std::path::PathBuf;
 use clap::Parser;
 
 #[derive(Parser, Debug)]
-#[command(name = "tine-sync", version, about = "Self-hosted git sync server for Tine")]
+#[command(
+    name = "tine-sync",
+    version,
+    about = "Self-hosted git sync server for Tine"
+)]
 pub struct Cli {
     /// Address to listen on.
     #[arg(long, env = "TINE_SYNC_LISTEN", default_value = "0.0.0.0:8080")]
@@ -19,7 +23,11 @@ pub struct Cli {
     pub data_dir: PathBuf,
 
     /// Public base URL of this server (used for OIDC redirect + display).
-    #[arg(long, env = "TINE_SYNC_EXTERNAL_URL", default_value = "http://localhost:8080")]
+    #[arg(
+        long,
+        env = "TINE_SYNC_EXTERNAL_URL",
+        default_value = "http://localhost:8080"
+    )]
     pub external_url: String,
 
     /// Secret used to sign web-session cookies (>= 32 bytes recommended).
@@ -53,7 +61,11 @@ pub struct Cli {
     pub oidc_redirect_url: Option<String>,
 
     /// OIDC scopes (space separated).
-    #[arg(long, env = "TINE_SYNC_OIDC_SCOPES", default_value = "openid email profile")]
+    #[arg(
+        long,
+        env = "TINE_SYNC_OIDC_SCOPES",
+        default_value = "openid email profile"
+    )]
     pub oidc_scopes: String,
 }
 
@@ -86,9 +98,7 @@ impl Config {
         // A session secret is mandatory: without it cookies are forgeable.
         let secret = match cli.session_secret {
             Some(s) if !s.trim().is_empty() => s.into_bytes(),
-            _ => anyhow::bail!(
-                "TINE_SYNC_SESSION_SECRET is required (use `openssl rand -hex 32`)"
-            ),
+            _ => anyhow::bail!("TINE_SYNC_SESSION_SECRET is required (use `openssl rand -hex 32`)"),
         };
 
         let oidc = match (cli.oidc_issuer, cli.oidc_client_id, cli.oidc_client_secret) {

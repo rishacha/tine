@@ -69,7 +69,12 @@ async fn start() -> TestServer {
     let db = Db::open(&config.db_path()).unwrap();
 
     let alice = db
-        .upsert_oidc_user("sub-alice", "alice", Some("alice@example.com"), Some("Alice"))
+        .upsert_oidc_user(
+            "sub-alice",
+            "alice",
+            Some("alice@example.com"),
+            Some("Alice"),
+        )
         .unwrap();
     let alice_token = auth::generate_token();
     let hash = auth::hash_token(&alice_token).unwrap();
@@ -78,8 +83,19 @@ async fn start() -> TestServer {
     db.create_repo(alice.id, "notes").unwrap();
     let path = config.repos_dir().join("alice").join("notes.git");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    git_ok(&["init", "--bare", "--initial-branch=main", path.to_str().unwrap()]);
-    git_ok(&["-C", path.to_str().unwrap(), "config", "http.receivepack", "true"]);
+    git_ok(&[
+        "init",
+        "--bare",
+        "--initial-branch=main",
+        path.to_str().unwrap(),
+    ]);
+    git_ok(&[
+        "-C",
+        path.to_str().unwrap(),
+        "config",
+        "http.receivepack",
+        "true",
+    ]);
 
     let state = AppState::new(config, db.clone(), None);
     let app = tine_sync::routes::router(state);
@@ -135,7 +151,13 @@ async fn clone_push_pull_round_trip() {
     let work = s.tmp.path().join("work");
     git_ok(&["clone", &url, work.to_str().unwrap()]);
     commit_file(&work, "hello.md", "# hello\n");
-    git_ok(&["-C", work.to_str().unwrap(), "push", "origin", "HEAD:refs/heads/main"]);
+    git_ok(&[
+        "-C",
+        work.to_str().unwrap(),
+        "push",
+        "origin",
+        "HEAD:refs/heads/main",
+    ]);
 
     // A second clone sees the pushed file (server round-trip, not the local copy).
     let work2 = s.tmp.path().join("work2");
@@ -163,7 +185,11 @@ async fn anonymous_is_challenged() {
 async fn wrong_token_is_rejected() {
     let s = start().await;
     let dest = s.tmp.path().join("bad");
-    let out = git(&["clone", &s.url("alice", "tine_deadbeef"), dest.to_str().unwrap()]);
+    let out = git(&[
+        "clone",
+        &s.url("alice", "tine_deadbeef"),
+        dest.to_str().unwrap(),
+    ]);
     assert!(!out.status.success(), "a bad token must be rejected");
 }
 
@@ -179,8 +205,17 @@ async fn read_only_member_can_clone_but_not_push() {
     git_ok(&["clone", &url, work.to_str().unwrap()]); // read is allowed
     commit_file(&work, "bob.md", "hi\n");
 
-    let out = git(&["-C", work.to_str().unwrap(), "push", "origin", "HEAD:refs/heads/main"]);
-    assert!(!out.status.success(), "a read-only member must not be able to push");
+    let out = git(&[
+        "-C",
+        work.to_str().unwrap(),
+        "push",
+        "origin",
+        "HEAD:refs/heads/main",
+    ]);
+    assert!(
+        !out.status.success(),
+        "a read-only member must not be able to push"
+    );
     let err = String::from_utf8_lossy(&out.stderr).to_lowercase();
     assert!(
         err.contains("403") || err.contains("forbidden") || err.contains("denied"),
@@ -199,5 +234,11 @@ async fn write_member_can_push() {
     let work = s.tmp.path().join("carol-work");
     git_ok(&["clone", &url, work.to_str().unwrap()]);
     commit_file(&work, "carol.md", "hi\n");
-    git_ok(&["-C", work.to_str().unwrap(), "push", "origin", "HEAD:refs/heads/main"]);
+    git_ok(&[
+        "-C",
+        work.to_str().unwrap(),
+        "push",
+        "origin",
+        "HEAD:refs/heads/main",
+    ]);
 }

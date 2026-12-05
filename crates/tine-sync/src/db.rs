@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -136,9 +136,11 @@ impl Db {
                      display_name = excluded.display_name",
                 params![username, email, display_name, sub, now()],
             )?;
-            c.query_row("SELECT id FROM users WHERE oidc_sub = ?1", params![sub], |r| {
-                r.get(0)
-            })
+            c.query_row(
+                "SELECT id FROM users WHERE oidc_sub = ?1",
+                params![sub],
+                |r| r.get(0),
+            )
         })?;
         Ok(self.user_by_id(id)?.expect("just upserted"))
     }
@@ -423,7 +425,11 @@ pub fn sanitize_username(raw: &str, email: Option<&str>) -> String {
         .collect();
     out.truncate(48);
     let out = out.trim_matches('-').to_string();
-    if out.is_empty() { "user".to_string() } else { out }
+    if out.is_empty() {
+        "user".to_string()
+    } else {
+        out
+    }
 }
 
 /// Repository name validation: `[A-Za-z0-9._-]`, no leading dot, no `..`.
@@ -469,6 +475,3 @@ CREATE TABLE IF NOT EXISTS members (
     PRIMARY KEY (repo_id, user_id)
 );
 ";
-
-
-
