@@ -1514,7 +1514,7 @@ impl ReadSnapshot {
     }
 
     /// Every slot the block index lists for `uuid`, ascending (index oracle).
-    #[cfg(any(test, feature = "test-faults"))]
+    #[cfg(test)]
     pub(crate) fn block_owner_slots(&self, uuid: &str) -> Vec<usize> {
         self.block_owner_page(uuid);
         self.block_index

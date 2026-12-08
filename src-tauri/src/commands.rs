@@ -1858,8 +1858,8 @@ where
     String::new()
 }
 
-/// Find an executable by name on `$PATH` (stat only, no exec). Linux/macOS.
-#[cfg(all(desktop, unix))]
+/// Find an executable by name on `$PATH` (stat only, no exec).
+#[cfg(all(desktop, target_os = "linux"))]
 fn which_on_path(name: &str) -> Option<std::path::PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)

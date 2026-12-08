@@ -306,7 +306,7 @@ pub(crate) fn busy() -> ErrorBody {
     )
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, test))]
 pub(crate) use local::blocking_connection;
 #[cfg(any(unix, windows))]
 pub(crate) use local::Endpoint;

@@ -1,13 +1,17 @@
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 use tauri::Emitter;
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 const HISTORY_NAVIGATE_EVENT: &str = "history-navigate";
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 #[derive(Clone, serde::Serialize)]
 struct HistoryNavigatePayload {
     direction: &'static str,
     target: String,
 }
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn emit_navigation(window: &tauri::WebviewWindow, direction: &'static str) {
     let _ = window.emit(
         HISTORY_NAVIGATE_EVENT,
@@ -22,6 +26,7 @@ fn emit_navigation(window: &tauri::WebviewWindow, direction: &'static str) {
 
 /// Install the graph window's native history handler. Linux owns side buttons
 /// at the GTK widget. Windows divides ownership by the origin of the command.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) fn install(window: &tauri::WebviewWindow) {
     platform::install(window);
 }
@@ -242,5 +247,4 @@ mod platform {
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 mod platform {
     pub(super) const SOURCE: &str = "dom";
-    pub(super) fn install(_window: &tauri::WebviewWindow) {}
 }

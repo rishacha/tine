@@ -146,11 +146,17 @@ pub(crate) struct GitHub {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum ConnectionTestResult {
+    #[cfg(debug_assertions)]
     Connected,
+    #[cfg(debug_assertions)]
     Tls,
+    #[cfg(debug_assertions)]
     Network,
+    #[cfg(debug_assertions)]
     Refused,
+    #[cfg(debug_assertions)]
     BadAnswer,
+    #[cfg(not(debug_assertions))]
     Disabled,
 }
 

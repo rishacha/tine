@@ -103,7 +103,7 @@ pub(crate) fn starts_hidden(behaviour: Behaviour, launch: &crate::cli::LaunchReq
 /// (an autostart entry can run before the panel does) waits for one instead of
 /// giving up at once. Only a host that is merely late is worth waiting for: a
 /// missing library or a launch that opens something shows the window now.
-#[cfg(desktop)]
+#[cfg(all(desktop, any(test, target_os = "linux")))]
 pub(crate) fn waits_for_host(
     prefs: Prefs,
     launch: &crate::cli::LaunchRequest,
