@@ -56,6 +56,7 @@ pub(crate) fn apply_spellcheck(enabled: bool, languages: Vec<String>, app: tauri
 }
 
 /// Looks like a locale/dictionary code: "en", "en_US", "cs_CZ", "ca_ES_valencia".
+#[cfg(target_os = "linux")]
 fn is_locale_code(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 24

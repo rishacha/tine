@@ -13,7 +13,6 @@ resolver = "2"
 version = "0.9.3"
 edition = "2021"
 license = "AGPL-3.0-only"
-authors = ["Martin Koutecký"]
 
 # Reproducible builds (F-Droid #reproducible): the default release profile uses 16
 # parallel codegen units, whose output order (and cross-unit local-symbol renaming)

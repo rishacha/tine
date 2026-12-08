@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::Manager;
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) const NATIVE_FRAME_KEY: &str = "native_window_frame";
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 static NATIVE_FRAME_ACTIVE: OnceLock<bool> = OnceLock::new();
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
@@ -60,6 +62,7 @@ fn app_bool_at(path: &std::path::Path, key: &str, default: bool) -> bool {
 /// Freeze the native-frame preference before Tauri constructs any windows.
 /// Tao does not support changing Linux decorations on an existing window, so
 /// every window created by this process must use the same startup value.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) fn init_native_frame_active() -> bool {
     *NATIVE_FRAME_ACTIVE.get_or_init(|| {
         crate::app_identity::current_app_data_dir()
@@ -68,6 +71,7 @@ pub(crate) fn init_native_frame_active() -> bool {
     })
 }
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) fn native_frame_active() -> bool {
     init_native_frame_active()
 }
