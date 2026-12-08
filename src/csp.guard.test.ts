@@ -16,6 +16,7 @@ it("I-22 app CSP restricts scripts to the app, WASM and the YouTube iframe API",
   expect(csp!["connect-src"]).toContain("https:"); // update check + plugin registry
   expect(csp!["img-src"]).toContain("tine-media:");
   expect(csp!["frame-src"]).toContain("https:"); // sandboxed https iframes, as Logseq
+  expect(csp!["frame-src"]).toContain("http://127.0.0.1:*"); // macOS YouTube identity wrapper
   expect(csp!["style-src"]).toContain("https:"); // custom.css @import themes, as Logseq
 });
 

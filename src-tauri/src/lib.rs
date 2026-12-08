@@ -92,6 +92,8 @@ mod watcher;
 mod webview2_args;
 mod workspace_windows;
 mod youtube_identity;
+#[cfg(target_os = "macos")]
+mod youtube_loopback;
 use backup::{delete_old_backups, get_backup_keep, list_backups, restore_backup, set_backup_keep};
 use capture_asset::{capture_import_asset, capture_save_asset};
 use commands::{
@@ -715,6 +717,8 @@ pub fn run() {
     let main_window = workspace_windows::take_main_config(&mut context);
     #[cfg(target_os = "linux")]
     let youtube_windows = youtube_identity::prepare(&mut context);
+    #[cfg(target_os = "macos")]
+    let youtube_embed_origin = youtube_identity::start_loopback();
     let builder = tauri::Builder::default()
         .register_uri_scheme_protocol("tine-media", |ctx, request| {
             media_protocol::respond(ctx, request)
@@ -734,6 +738,14 @@ pub fn run() {
         "globalThis.__TINE_PLATFORM__ = {:?};",
         crate::graph::app_platform()
     ));
+    #[cfg(target_os = "macos")]
+    let builder = if let Some(origin) = &youtube_embed_origin {
+        builder.append_invoke_initialization_script(format!(
+            "globalThis.__TINE_YOUTUBE_EMBED_ORIGIN__ = {origin:?};"
+        ))
+    } else {
+        builder
+    };
     // Side-button ownership comes from the build, not the WebView2 user agent (#948).
     let builder = builder.append_invoke_initialization_script(format!(
         "globalThis.__TINE_MOUSE_HISTORY__ = {:?};",

@@ -9,6 +9,7 @@ import { mainWindow } from "../windowRealm";
 import { isQuickShareViewer } from "../publishedBackend";
 import { ShareMedia } from "../quickShare/ShareMedia";
 import { parseYoutubeTimestamp, formatYoutubeTimestamp } from "../youtubeTimestamp";
+import { loopbackYoutubePlayer, youtubeLoopbackEmbed } from "../youtubeLoopback";
 
 interface YoutubeApi {
   Player: new (iframeId: string, options: { events?: { onReady?: () => void; onStateChange?: (event: { data: number }) => void } }) => YoutubePlayer;
@@ -95,12 +96,20 @@ export function VideoMacro(props: { body: string }): JSX.Element {
   };
   const url = () => parsed().arg;
   const safeUrl = () => httpUrl(url());
+  const youtubeId = () => {
+    const { name, arg } = parsed();
+    const match = safeUrl() && /(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([\w-]{11})/.exec(arg);
+    return match?.[1] ?? (name === "youtube" && /^[\w-]{11}$/.test(arg) ? arg : undefined);
+  };
+  const loopbackEmbed = () => {
+    const id = youtubeId();
+    return id ? youtubeLoopbackEmbed(id) : undefined;
+  };
   const embed = () => {
     const { name, arg } = parsed();
     // `?enablejsapi=1` matches OG (youtube.cljs:58) and enables timestamps.
-    const yt = safeUrl() && /(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([\w-]{11})/.exec(arg);
-    if (yt) return `https://www.youtube.com/embed/${yt[1]}?enablejsapi=1`;
-    if (name === "youtube" && /^[\w-]{11}$/.test(arg)) return `https://www.youtube.com/embed/${arg}?enablejsapi=1`;
+    const id = youtubeId();
+    if (id) return `https://www.youtube.com/embed/${id}?enablejsapi=1`;
     const vimeo = safeUrl() && /vimeo\.com\/(\d+)/.exec(arg);
     if (vimeo) return `https://player.vimeo.com/video/${vimeo[1]}`;
     if (name === "vimeo" && /^\d+$/.test(arg)) return `https://player.vimeo.com/video/${arg}`;
@@ -111,8 +120,7 @@ export function VideoMacro(props: { body: string }): JSX.Element {
   };
   // OG parity (og-1.0.0 6e7afa8eb): the embed iframe's `allow`/`referrerpolicy`.
   // YouTube (youtube.cljs:54-70) preserves an HTTP(S) parent's origin referrer.
-  // A custom-protocol desktop parent still needs native WebView identification
-  // (GH #600); this policy cannot manufacture a missing HTTP Referer header.
+  // macOS production uses a loopback wrapper for the identity GH #600 needs.
   // https://developers.google.com/youtube/terms/required-minimum-functionality
   // Vimeo (block.cljs:1290-1305) gets the same `allow` list
   // minus picture-in-picture/web-share and NO referrerpolicy; bilibili sets
@@ -128,31 +136,40 @@ export function VideoMacro(props: { body: string }): JSX.Element {
       return { allow: "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope" };
     return {};
   };
-  const isYoutubeEmbed = () => /(?:^|\/\/)(?:www\.)?(?:youtube\.com|youtube-nocookie\.com)\/embed\//.test(embed() ?? "");
+  const isYoutubeEmbed = () => youtubeId() !== undefined;
+  const iframeSrc = () => loopbackEmbed() ?? embed() ?? "";
   if (isQuickShareViewer()) return <ShareMedia url={safeUrl() ?? embed() ?? url()} />;
   let player: YoutubePlayer | undefined;
+  let iframeElement: HTMLIFrameElement | undefined;
   onMount(() => {
     if (!isYoutubeEmbed()) return;
     let mounted = true;
-    void loadYoutubeApi().then((api) => {
-      if (!mounted || !api) return;
-      try {
-        const registered = new api.Player(iframeId, { events: {
-          onReady: () => undefined,
-          onStateChange: (event) => {
-            if (mounted && event.data === 1) recordYoutubePlayback(iframeId);
-          },
-        } });
-        if (!mounted) {
-          registered.destroy?.();
-          return;
+    if (loopbackEmbed() && iframeElement) {
+      player = loopbackYoutubePlayer(iframeElement, () => {
+        if (mounted) recordYoutubePlayback(iframeId);
+      });
+      registerYoutubePlayer(iframeId, player);
+    } else {
+      void loadYoutubeApi().then((api) => {
+        if (!mounted || !api) return;
+        try {
+          const registered = new api.Player(iframeId, { events: {
+            onReady: () => undefined,
+            onStateChange: (event) => {
+              if (mounted && event.data === 1) recordYoutubePlayback(iframeId);
+            },
+          } });
+          if (!mounted) {
+            registered.destroy?.();
+            return;
+          }
+          player = registered;
+          registerYoutubePlayer(iframeId, registered);
+        } catch {
+          // Offline, blocked, or malformed API responses leave the timestamp label usable.
         }
-        player = registered;
-        registerYoutubePlayer(iframeId, registered);
-      } catch {
-        // Offline, blocked, or malformed API responses leave the timestamp label usable.
-      }
-    });
+      });
+    }
     onCleanup(() => {
       mounted = false;
       unregisterYoutubePlayer(iframeId, player);
@@ -174,7 +191,16 @@ export function VideoMacro(props: { body: string }): JSX.Element {
       }
     >
       <div class="embed-iframe-wrap">
-        <iframe id={isYoutubeEmbed() ? iframeId : undefined} class="embed-iframe" src={embed()!} allowfullscreen title={t("macro-macro-video")} {...embedAttrs()} />
+        <iframe
+          ref={iframeElement}
+          id={isYoutubeEmbed() ? iframeId : undefined}
+          data-youtube-video-id={youtubeId()}
+          class="embed-iframe"
+          src={iframeSrc()}
+          allowfullscreen
+          title={t("macro-macro-video")}
+          {...embedAttrs()}
+        />
       </div>
     </Show>
   );
