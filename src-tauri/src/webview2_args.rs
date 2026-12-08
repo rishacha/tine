@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn policy_sets_every_configured_window_and_is_idempotent() {
-        let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        let mut context = crate::app_context();
         let windows = &mut context.config_mut().app.windows;
         assert!(windows.len() >= 2);
         let window_count = windows.len();
@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn automation_policy_updates_every_configured_window() {
-        let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        let mut context = crate::app_context();
         let windows = &mut context.config_mut().app.windows;
         let window_count = windows.len();
         assert_eq!(
@@ -193,7 +193,7 @@ mod tests {
     /// user data folder.
     #[test]
     fn runtime_windows_match_configured_windows() {
-        let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        let mut context = crate::app_context();
         let windows = &mut context.config_mut().app.windows;
         apply_windows_browser_args_policy(windows, false, None);
         let main = windows
