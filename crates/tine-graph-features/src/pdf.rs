@@ -806,6 +806,12 @@ pub fn write_highlights(
             }
         })
         .map_err(|error| crate::after_partial("The highlights were saved", error))?;
+        // The sidecar stores rectangle corners, so converting width to x2 and
+        // back can change the last bit. Return the baseline decoded from the
+        // bytes we actually saved, not the pre-serialization geometry; a
+        // later deletion must compare against the same values as a disk read.
+        let mut merged = merged;
+        merged.highlights = pdf::parse_highlights(&next);
         Ok((!remerge).then_some((merged, old)))
     })?;
     let source_key = if old.is_some() { &legacy } else { &key };

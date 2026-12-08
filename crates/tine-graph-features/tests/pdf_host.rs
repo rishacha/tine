@@ -139,6 +139,88 @@ fn changed(changes: &BTreeMap<String, Option<String>>) -> Vec<(&str, bool)> {
         .collect()
 }
 
+#[test]
+fn deleting_a_highlight_with_an_annotation_block() {
+    let _integration_guard = crate::integration_lock();
+    let raw = sidecar(&[(A, "aye")]).replace(
+        ":top 1 :left 1 :width 2 :height 2",
+        ":x1 0.1 :y1 0.1 :x2 0.3 :y2 0.3 :width 612 :height 792",
+    );
+    let files = [
+        ("assets/paper.edn", raw),
+        ("pages/hls__paper.md", page("paper.pdf", &[(A, "aye")])),
+    ];
+    let files: Vec<(&str, &str)> = files.iter().map(|(r, t)| (*r, t.as_str())).collect();
+    let (result, changes) = changes_with_a_host(&files, |store, host, _root| {
+        let base = features_pdf::read_highlights_checked(store, "paper.pdf")?;
+        let base: Vec<Highlight> =
+            serde_json::from_str(&serde_json::to_string(&base).unwrap()).unwrap();
+        features_pdf::write_highlights(store, host, "paper.pdf", "Paper", &[], &base)
+    });
+    assert_eq!(result, "Ok([])");
+    assert!(!changes["pages/hls__paper.md"].as_ref().unwrap().contains(A));
+}
+
+#[test]
+fn newly_created_text_highlight_can_be_deleted_using_returned_baseline() {
+    let _integration_guard = crate::integration_lock();
+    let (_dir, root) = graph(&[]);
+    let app_data = tempfile::tempdir().unwrap();
+    let store = open(&root);
+    let host = PageHost::start_for_tests(&store, app_data.path()).unwrap();
+    let mut item = highlight(A, "yellow", None);
+    let rect = &mut item.position.bounding;
+    rect.left = 0.1;
+    rect.width = 0.2;
+    rect.source_width = Some(612.0);
+    rect.source_height = Some(792.0);
+    item.position.rects = vec![rect.clone()];
+    let base =
+        features_pdf::write_highlights(&store, &host, "paper.pdf", "Paper", &[item], &[]).unwrap();
+    let base: Vec<Highlight> =
+        serde_json::from_str(&serde_json::to_string(&base).unwrap()).unwrap();
+    features_pdf::write_highlights(&store, &host, "paper.pdf", "Paper", &[], &base).unwrap();
+    assert!(features_pdf::read_highlights_checked(&store, "paper.pdf")
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn delete_conflict_can_be_resolved_against_the_fresh_disk_baseline() {
+    let _integration_guard = crate::integration_lock();
+    let raw = sidecar(&[(A, "aye")]).replace(
+        ":top 1 :left 1 :width 2 :height 2",
+        ":x1 0.1 :y1 0.1 :x2 0.3 :y2 0.3 :width 612 :height 792",
+    );
+    let (_dir, root) = graph(&[
+        ("assets/paper.edn", &raw),
+        ("pages/hls__paper.md", &page("paper.pdf", &[(A, "aye")])),
+    ]);
+    let app_data = tempfile::tempdir().unwrap();
+    let store = open(&root);
+    let host = PageHost::start_for_tests(&store, app_data.path()).unwrap();
+    let original = features_pdf::read_highlights_checked(&store, "paper.pdf").unwrap();
+    let mut changed = original.clone();
+    changed[0].color = "blue".into();
+    features_pdf::write_highlights(&store, &host, "paper.pdf", "Paper", &changed, &original)
+        .unwrap();
+    let old: Vec<Highlight> =
+        serde_json::from_str(&serde_json::to_string(&original).unwrap()).unwrap();
+    assert_eq!(
+        features_pdf::write_highlights(&store, &host, "paper.pdf", "Paper", &[], &old)
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    let fresh = features_pdf::read_highlights_checked(&store, "paper.pdf").unwrap();
+    let fresh: Vec<Highlight> =
+        serde_json::from_str(&serde_json::to_string(&fresh).unwrap()).unwrap();
+    features_pdf::write_highlights(&store, &host, "paper.pdf", "Paper", &[], &fresh).unwrap();
+    assert!(features_pdf::read_highlights_checked(&store, "paper.pdf")
+        .unwrap()
+        .is_empty());
+}
+
 /// The writer's outcomes with a host (pinned to the deleted no-host
 /// writer's, host-only-writer S1): an addition and a recolour on a page with
 /// the user's notes, a deleted area highlight whose crop is retired, a
