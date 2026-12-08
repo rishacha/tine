@@ -1,7 +1,16 @@
 //! Configure YouTube client identity before native WebViews start navigating.
 //! Linux embeds a WebKit WebProcess extension; O(1) setup writes one temporary
 //! binary, never graph data. Extraction failure logs and retains ordinary app
-//! startup. The four other shipped targets await native platform verification.
+//! startup. macOS serves a fixed loopback wrapper because WKWebView cannot add
+//! an HTTP Referer to a custom-scheme subframe. The other shipped targets await
+//! native platform verification.
+
+/// Start the macOS YouTube wrapper on loopback. The app itself remains on the
+/// Tauri scheme, so IPC and the guarded native storage path are unchanged.
+#[cfg(target_os = "macos")]
+pub(crate) fn start_loopback() -> Option<String> {
+    crate::youtube_loopback::start()
+}
 
 #[cfg(target_os = "linux")]
 pub(crate) fn prepare(

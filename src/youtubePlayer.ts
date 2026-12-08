@@ -38,12 +38,12 @@ export function unregisterYoutubePlayer(id: string, player: YoutubePlayer | unde
 export function youtubePlayerForTarget(target: Node): YoutubePlayer | undefined {
   if (typeof document === "undefined" || typeof Node === "undefined") return undefined;
   const iframes = Array.from(documentOf(target).getElementsByTagName("iframe"))
-    .filter((node) => node.src.includes("youtube.com"))
+    .filter((node) => node.dataset.youtubeVideoId !== undefined)
     .filter((node) => node.isConnected);
   const preceding = iframes.filter((node) => (node.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
   const surface = (node: Node) => (node.nodeType === 1 ? node as Element : node.parentElement)?.closest(".rs-item, [data-pane-id]");
   const associated = preceding.filter((node) => surface(node) === surface(target)).at(-1);
-  const videoId = (node: HTMLIFrameElement) => /\/embed\/([\w-]{11})(?:[?/]|$)/.exec(node.src)?.[1];
+  const videoId = (node: HTMLIFrameElement) => node.dataset.youtubeVideoId;
   const id = associated && videoId(associated);
   const available = iframes.filter((node) => youtubePlayers.has(node.id));
   const recentFirst = (nodes: HTMLIFrameElement[]) => nodes.sort((a, b) => (youtubePlayed.get(b.id) ?? 0) - (youtubePlayed.get(a.id) ?? 0));
