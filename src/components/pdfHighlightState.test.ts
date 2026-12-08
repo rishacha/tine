@@ -99,6 +99,24 @@ describe("PDF highlight state", () => {
     expect(current.conflict()).toBe(false);
   });
 
+  it("retries a deletion against the freshly read disk baseline on Keep mine", async () => {
+    const current = state();
+    const original = highlight("a");
+    const disk = { ...original, color: "blue" };
+    current.load([original]);
+    current.edit([]);
+    const write = vi.spyOn(backend(), "writeHighlights")
+      .mockRejectedValueOnce(new Error("conflict"))
+      .mockImplementationOnce(async (_pdf, _label, items) => items);
+    vi.spyOn(backend(), "readHighlights").mockResolvedValue([disk]);
+    expect(await current.persist()).toBe(false);
+    await current.keepMine();
+    expect(write.mock.calls[1][2]).toEqual([]);
+    expect(write.mock.calls[1][3]).toEqual([disk]);
+    expect(current.conflict()).toBe(false);
+    expect(current.unsaved()).toBe(false);
+  });
+
   it("holds Keep mine while its write is pending and ignores Use disk version", async () => {
     const current = await conflictedState();
     vi.spyOn(backend(), "readHighlights").mockResolvedValue([]);
