@@ -3,7 +3,9 @@
 #[path = "root_identity_m4_environment_tests.rs"]
 mod m4_environment_tests;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(test)]
+use std::path::PathBuf;
 use std::{fs, io};
 
 static CONTAINER_CHANGE: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
@@ -60,6 +62,7 @@ fn census_entries(dir: &Path) -> io::Result<fs::ReadDir> {
     fs::read_dir(dir)
 }
 
+#[cfg(any(test, target_os = "ios"))]
 fn container_parts(path: &Path) -> Option<(Vec<String>, uuid::Uuid, Vec<String>)> {
     if !path.is_absolute() {
         return None;
@@ -88,6 +91,7 @@ fn container_parts(path: &Path) -> Option<(Vec<String>, uuid::Uuid, Vec<String>)
 }
 
 /// Pure validator is tested on the host; only iOS may authorize it in production.
+#[cfg(any(test, target_os = "ios"))]
 pub(crate) fn is_container_rebase(old: &Path, new: &Path) -> bool {
     match (container_parts(old), container_parts(new)) {
         (Some((a, id, rel)), Some((b, next, other))) => a == b && id != next && rel == other,
@@ -193,6 +197,7 @@ fn rename_empty_target_with_sync(
 
 /// Each independent rename can be retried after a partial failure. No vehicle,
 /// v1 draft or sealed archive is decoded or rewritten here.
+#[cfg(any(test, target_os = "ios"))]
 pub(crate) fn relocate_namespaces(data: &Path, old: &Path, new: &Path) -> bool {
     let mut draft_adopted = false;
     let a = crate::settings::host_graph_id(old);
@@ -283,6 +288,7 @@ pub(crate) fn relocate_namespaces(data: &Path, old: &Path, new: &Path) -> bool {
     draft_adopted
 }
 
+#[cfg(any(test, target_os = "ios"))]
 pub(crate) fn relocate_if_idle(
     data: &Path,
     old: &Path,

@@ -1117,7 +1117,10 @@ fn opener_command_env(
     prog: &str,
     #[cfg(target_os = "linux")] policy: OpenerEnvPolicy,
 ) -> std::process::Command {
+    #[cfg(target_os = "linux")]
     let mut cmd = std::process::Command::new(prog);
+    #[cfg(not(target_os = "linux"))]
+    let cmd = std::process::Command::new(prog);
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::process::CommandExt;

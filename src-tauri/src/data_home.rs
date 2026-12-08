@@ -29,7 +29,9 @@
 
 #[cfg(all(desktop, target_os = "linux"))]
 use crate::debug::{diag, diag_private};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(all(desktop, target_os = "linux"))]
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 /// The fallback data home iff this launch relocated; taken once by the command.
