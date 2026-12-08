@@ -534,7 +534,7 @@ mod tests {
     #[cfg(desktop)]
     #[test]
     fn main_window_can_resize_to_a_narrow_side_pane() {
-        let mut context = tauri::generate_context!();
+        let mut context = crate::app_context();
         let main = take_main_config(&mut context).expect("configured main window");
         assert_eq!(
             (main.min_width, main.min_height),

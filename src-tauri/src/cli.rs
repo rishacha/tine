@@ -467,7 +467,7 @@ fn terminal_stderr(arguments: std::fmt::Arguments<'_>) {
 }
 
 fn bundle() -> Vec<(String, Vec<u8>)> {
-    let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+    let context = crate::app_context();
     let assets = context.assets();
     let mut files: Vec<_> = assets
         .iter()

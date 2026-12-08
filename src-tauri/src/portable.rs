@@ -591,7 +591,7 @@ mod tests {
 
     #[test]
     fn apply_sets_the_override_only_when_portable() {
-        let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        let mut context = crate::app_context();
         assert_eq!(
             context.config().app.app_directories_override,
             None,
@@ -627,7 +627,7 @@ mod tests {
             .expect("GH #719: run() refuses an unwritable portable folder first");
         let debug = run.find("debug_init();").expect("run starts the debug log");
         let context = run
-            .find("let mut context = tauri::generate_context!();")
+            .find("let mut context = app_context();")
             .expect("run builds its context");
         let apply = run
             .find("portable::apply(context.config_mut());")

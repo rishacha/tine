@@ -120,9 +120,9 @@ use concord::{
     resolve_vcs_marker_conflict, sync_conflict_diff, trash_sync_conflict, vcs_marker_conflict_diff,
 };
 use css_files::{edit_global_css, read_css_file, save_css_file};
-use debug::{
-    debug_header, debug_info, debug_init, debug_log, diag, diag_private, install_panic_logger,
-};
+#[cfg(target_os = "linux")]
+use debug::diag_private;
+use debug::{debug_header, debug_info, debug_init, debug_log, diag, install_panic_logger};
 use graph::{
     app_platform, approve_external_assets, capture_graph_binding, capture_target, create_graph,
     default_graph_parent, inspect_graph_access, load_graph, local_clock, open_graph_window,
@@ -592,6 +592,11 @@ pub fn cli_dispatch() -> Option<i32> {
     cli::dispatch()
 }
 
+// Generate the context once: on macOS each expansion embeds the same plist symbol.
+pub(crate) fn app_context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "linux")]
@@ -688,7 +693,7 @@ pub fn run() {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     let native_frame_active = settings::init_native_frame_active();
     let force_mobile_drawers = force_mobile_drawers_e2e();
-    let mut context = tauri::generate_context!();
+    let mut context = app_context();
     // GH #719: a portable Windows instance keeps every app directory, and so
     // the WebView2 user data, in `tine-data` beside the exe (portable.rs).
     portable::apply(context.config_mut());
@@ -1355,7 +1360,7 @@ mod mobile_drawer_policy_tests {
 
     #[test]
     fn production_policy_does_not_mutate_the_real_window_config() {
-        let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        let mut context = super::app_context();
         let before = context.config_mut().app.windows.clone();
         assert!(!apply_mobile_drawer_e2e_window_policy(
             &mut context.config_mut().app.windows,
@@ -1366,7 +1371,7 @@ mod mobile_drawer_policy_tests {
 
     #[test]
     fn forced_policy_changes_only_main_in_the_real_window_config() {
-        let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        let mut context = super::app_context();
         let capture = context
             .config_mut()
             .app
@@ -1408,7 +1413,7 @@ mod mobile_drawer_policy_tests {
 mod packaged_csp_tests {
     #[test]
     fn production_context_embeds_the_configured_csp_and_frontend() {
-        let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        let context = super::app_context();
         let source: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let embedded = context
