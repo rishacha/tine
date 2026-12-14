@@ -1,56 +1,99 @@
 # UI regression testing
 
-Tine's UI assurance is Linux-first and drives the real production-protocol
-Tauri binary through WebDriver. Browser-only tests remain useful for fast logic
-and render coverage, but they are not evidence for native launch, focus, caret,
-window, filesystem, or WebKit behavior.
+Tine's interaction tests should assert user-visible state, not merely that an
+event handler ran. Caret and focus regressions are the clearest example: after
+each gesture, record the active block, editing surface, selection range, visual
+row and horizontal caret position. Preserve a screenshot, DOM snapshot, frontend
+console and backend log on failure.
 
-## Durable catalog
+## Test layers
 
-`tests/ui-regressions/catalog.json` is the inventory of historical UI bugs and
-their current proof. Add or update the catalog entry when accepting a bug,
-before changing production code. A GitHub bug uses its issue number; an
-internally found regression gets a stable descriptive ID. Every entry names a
-behavioral boundary and points to executable evidence or an explicit exemption.
+Use the cheapest layer that can actually observe the regression:
 
-`tests/regressions/catalog.json` is the top-level regression index; non-UI bugs
-live in its sibling `non-ui.json`. `npm run check:regressions` validates both
-inventories, issue ownership, referenced files, and exemption reasons. The
-release preflight fails when either catalog is invalid.
+1. **Pure and jsdom tests** cover editor state, focus ownership, source offsets,
+   parser output and deterministic layout algorithms with injected geometry.
+   They are fast PR gates, but jsdom does not implement CSS layout.
+2. **Browser-mode tests** run the frontend at a fixed viewport with mocked Tauri
+   commands. They cover real CSS, edit/render transitions, clicks, collapse and
+   screenshots cheaply. Chromium is useful here but does not replace WebKitGTK.
+3. **Native Tauri WebDriver tests** launch a disposable graph and the production
+   binary. They cover native key/pointer dispatch, WebKit layout and focus,
+   routing, IPC and persistence. Linux uses WebKitWebDriver under Xvfb; Windows
+   must also be tested natively for WebView2.
 
-## Suites
+Visual appearance uses image snapshots with deterministic fonts, theme, zoom,
+viewport, DPI and disabled animation. Interaction correctness should prefer
+semantic assertions (active block, caret range/geometry, sidebar contents,
+collapse state and persisted Markdown), because they explain failures better
+than pixel diffs.
 
-- `npm run e2e:linux:smoke` is a quick local check of caret navigation,
-  multi-graph isolation, and Sheets.
-- `npm run e2e:linux:release` runs the complete real-app Linux release catalog.
-- `npm run e2e:windows:smoke` is the advisory Windows x64 launch/edit/save/reload
-  check and must run on Windows.
+## Regression catalog
 
-Build the exact candidate first:
+Consolidate the one-off `scripts/e2e-*.mjs` launch code into a shared runner,
+then keep scenarios in a machine-readable catalog. Each entry should contain:
 
-```sh
-npm run build
-cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo.toml
-npm run e2e:linux:release
-```
+- stable regression ID and source GitHub issue or fixing commit;
+- graph fixture and routed starting location;
+- viewport, theme and platform requirements;
+- gestures and observable invariants after every gesture;
+- cheapest required test layer and native platforms;
+- expected screenshots only when appearance is itself the invariant.
 
-The runner rejects a native binary that does not embed the current hashed
-frontend asset. Each scenario receives fresh driver/native/preview ports and an
-isolated artifact directory. A scenario that misses its intended assertion is a
-failure; logs, result JSON, suite summary JSON, and JUnit are retained under
-`test-results/e2e/` locally and uploaded by GitHub Actions.
+Initial interaction families:
 
-## Graduation and release use
+- vertical/horizontal caret movement across short, explicit-multiline and
+  visually wrapped blocks, including headings, properties and planning lines;
+- entering, editing and leaving headings, emphasis, links, tags, numbers, emoji,
+  code and formulas;
+- collapse/expand by mouse and keyboard, including descendants and zoom;
+- bullet click, Shift-click sidebar opening, references and duplicate split-pane
+  surfaces;
+- block selection, drag/drop, undo/redo, paste and persistence/reload.
 
-New or materially rewritten scenarios graduate locally only after two
-consecutive complete clean runs on the same production candidate. The manual
-`ui-e2e` workflow proves the hosted Linux environment; Windows remains advisory
-until its reliability is established. The release workflow's Linux x64 build
-lane is the hard gate once the hosted suite has three consecutive clean runs.
-GitHub's headless Xvfb does not propagate external window-manager focus events;
-the hosted multi-graph scenario therefore activates the already-open window by
-WebDriver click, while local runs retain the stricter external-focus assertion.
+Mine candidates from GitHub issues, `CHANGELOG.md`, commits whose messages include
+fix/regression/caret/focus/collapse/sidebar, and existing regression test names.
+Do not promote every old bug to a slow native test: place it at the lowest layer
+that would have failed before the fix, and reserve native cases for layout,
+platform, IPC and persistence boundaries.
 
-Do not erase a failure with a retry. Keep the first evidence, diagnose the
-failure as product, harness, or infrastructure, and restart the clean-run count
-after any change that can affect the result.
+## Execution policy
+
+- Pull requests: unit/jsdom suite, browser-mode interaction suite, and a small
+  Linux native smoke/caret matrix.
+- Master/nightly: full Linux WebKitGTK catalog plus native Windows WebView2.
+- Pre-release: the full catalog on every supported desktop platform, with
+  screenshots reviewed when their baselines changed.
+- Do not hide flakes with unconditional retries. On failure, retain artifacts;
+  a diagnostic retry may classify a flake but the original failure remains.
+
+## Container prerequisites
+
+Linux native journeys need a private session bus as well as an X display.
+The single-instance plugin forwards CLI launches over D-Bus; without a shared
+bus, a second launch starts an independent process that WebDriver cannot see.
+`scripts/run-e2e.mjs` starts each native scenario under Xvfb and a private bus
+through `scripts/lib/e2e-session-bus.mjs`. Direct multigraph and Quick Capture
+journeys call `ensurePrivateSessionBus()` before creating fixtures or starting
+drivers, so `xvfb-run -a node scripts/e2e-multigraph.mjs` works too. The helper
+reuses a runner-owned bus and preserves child output and exit status. Install
+`dbus-run-session` (or set `DBUS_RUN_SESSION` to its path); missing it fails at
+setup. Windows and macOS keep their native forwarding transports. The guard
+`src/e2eSessionBus.guard.test.ts` requires this setup in every journey that
+spawns a second app, with the multigraph journey as its exemplar (I-12/I-21).
+
+For Debian/Ubuntu preload Rust stable, Node matching the lockfile, project npm
+dependencies, `tauri-driver`, `libwebkit2gtk-4.1-dev`, `webkit2gtk-driver`,
+`libayatana-appindicator3-dev`, `libgtk-3-dev`, `libsoup-3.0-dev`,
+`libjavascriptcoregtk-4.1-dev`, `xvfb`, `xauth`, `dbus-x11`, `at-spi2-core`,
+`x11-utils`,
+Mesa software-rendering packages, and deterministic fonts. Also install
+`ffmpeg` and ImageMagick for artifacts, plus `xclip`, `xsel` and `wl-clipboard`
+for clipboard coverage. Playwright Chromium/WebKit are complementary browser
+engines; they do not replace the native Tauri WebKitGTK run.
+
+The container must allow child processes, localhost WebDriver ports and enough
+`/dev/shm`. Linux cannot faithfully substitute for Windows WebView2 or macOS
+WKWebView, so those need native CI runners. Tauri's current WebdriverIO service
+and embedded test provider are worth evaluating when the shared runner is built,
+especially for macOS coverage; keep any WebDriver plugins test-only so they are
+absent from release binaries.
