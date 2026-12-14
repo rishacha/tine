@@ -133,7 +133,9 @@ const CANCEL_OUTSIDE_PRIMITIVE: Array<[string, RegExp]> = [
 const NOT_A_CONFIRM_ROW: Record<string, string> = {
   "settings-backup-actions": "Independent per-snapshot Restore/Delete operations; each opens its own native confirmation, with no Cancel choice in this row",
   "comment-actions": "inline Reply/Delete controls on a comment, not a confirm/cancel row",
+  "agent-panel-actions": "the agent panel header's own toolbar (new conversation, history, settings, close): it confirms nothing and has no cancel choice",
   // Extra classes handed to <DialogActions class=...>: sizing only, never order.
+  "agent-approval-actions": "DialogActions extra class (the approval card's Deny/Approve row)",
   "share-foot": "DialogActions extra class (ShareDialog)",
   "dp-foot": "DialogActions extra class (DatePicker); CalendarJump reuses the class for its single jump button",
   "qs-anchor-prompt-actions": "DialogActions extra class (anchor-switch prompt)",

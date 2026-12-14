@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { openAgentPanel } from "../agent/panel";
 import { BlockList } from "./BlockList";
 import { resizeSidebar, commitSidebarWidth, setLeftSidebarReserve } from "../sidebarSizing";
 import { For, Show, createEffect, createSignal, createUniqueId, onCleanup, type JSX } from "solid-js";
@@ -184,6 +185,7 @@ export function RightSidebar(): JSX.Element {
                 <button type="button" role="menuitem" data-right-sidebar-action="collapse-all" onClick={() => runBulk("collapse")}>{t("right-sidebar-collapse-all")}</button>
                 <button type="button" role="menuitem" data-right-sidebar-action="expand-all" onClick={() => runBulk("expand")}>{t("right-sidebar-expand-all")}</button>
                 <button type="button" role="menuitem" data-right-sidebar-action="close-all" onClick={() => runBulk("close")}>{t("right-sidebar-close-all")}</button>
+                <button type="button" role="menuitem" data-right-sidebar-action="open-agent" onClick={() => { setActionsOpen(false); openAgentPanel(); }}>{t("right-sidebar-open-agent")}</button>
               </div>
             </Show>
             <button class="rs-close" title={t("right-sidebar-close-sidebar-t-r")} onClick={() => {

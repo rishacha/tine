@@ -124,6 +124,7 @@ export const SETTING_SEARCH: SettingSearchEntry[] = [
   { tab: "graph", label: msg("seen-settings-label"), description: msg("seen-settings-hint"), aliases: ["seen", "changed since", "mark seen", "forget seen"] },
   { tab: "graph", label: msg("query-export-limit-setting-query-export-size-limit"), description: msg("query-export-limit-setting-default-1-gi-b-copied-assets-must-fit") },
   { tab: "plugins", label: msg("settings-ui-plugins"), description: msg("plugins-open-settings") },
+  { tab: "agent", label: msg("settings-search-agent-api-key"), description: msg("settings-search-agent-api-key-openrouter-model-assistant") },
   { tab: "diagnostics", label: msg("settings-search-help-diagnostics"), description: msg("settings-search-diagnostic-report-crash-unclean-exit-save-slow") },
   { tab: "diagnostics", label: msg("diagnostics-tab-rescan-graph"), description: msg("settings-prose-re-reads-every-file-in-the-open-graph-and-rebuilds") },
   { tab: "diagnostics", label: msg("error-toast-history-recent-error-messages"), description: msg("error-toast-history-the-last-20-red-error-messages-of-this") },

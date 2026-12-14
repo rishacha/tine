@@ -57,6 +57,22 @@ journey (`scripts/e2e-*.mjs`), not here.
 
 ## Raised budgets
 
+- 2026-12-08, the built-in agent chat window (Martin, 2026-12-08 — his request that the
+  agent be usable from the app, ADR 0081 Phase 1 Slice 2): `settings.tabs` 10→11 for
+  **Settings → Agent** (the OpenRouter key, the on/off flag and the model; the key is
+  device-local, never graph state), `commands.registry` 132→133 and `commands.palette`
+  75→76 for **Toggle the agent panel** (no default key is bound), and `menu.rsHeader`
+  3→4 for its row in the right sidebar ⋯ menu, so the panel is reachable without
+  knowing a command. The panel is lazy, `topbar.windowControls` stays 3, and no new key
+  is bound.
+- 2026-12-08, the same change's second pass (the panel's own controls): `topbar.atRest`
+  13→14 for the **Agent** toggle beside the reference-sidebar toggle. A panel reachable
+  only from a menu or a palette command *is* the discoverability problem this answers,
+  so it earns a topbar control. Everything else the pass added lives **inside** the
+  panel — Plan/Act, the model picker, attach, the conversation history, the context
+  meter and Compact — so no other surface moved: `menu.rsHeader` stays 4,
+  `commands.registry` 133 and `commands.palette` 76, `settings.tabs` 11.
+
 - 2026-11-01, GH #845 (Martin, 2026-11-01, D-20261101-MT: "a good idea and should also go in the beta"):
   `commands.registry` 131→132,
   `commands.palette` 74→75 and `settings.appearance.open` 28→29 for the requested **Toggle

@@ -17,6 +17,13 @@ import { AllGraphs } from "./components/AllGraphs";
 const KeyedPdfViewer = lazy(() =>
   import("./components/PdfViewer").then((m) => ({ default: m.KeyedPdfViewer }))
 );
+// The agent panel is heavy (a task pulls the 166 kB worker chunk, and the SDK with
+// it) and most sessions never open it, so it loads on first open. The open/closed
+// signal lives in `src/agent/panel.ts`, which pulls nothing.
+const AgentPanel = lazy(() =>
+  import("./components/AgentPanel").then((m) => ({ default: m.AgentPanel }))
+);
+import { agentPanelOpen, toggleAgentPanel } from "./agent/panel";
 import { TabBar, tabDropHighlightsPane, tabSplitPreviewSideForPane } from "./components/TabBar";
 import { WorkspaceSwitcher } from "./components/WorkspaceSwitcher";
 import { TopbarOverflowMenu } from "./components/TopbarOverflowMenu";
@@ -1271,6 +1278,25 @@ export function App(): JSX.Element {
                 <line x1="15" y1="4" x2="15" y2="20" stroke="currentColor" stroke-width="1.7" />
               </svg>
             </button>
+            <button
+              class="icon-btn"
+              classList={{ active: agentPanelOpen() }}
+              title={t("command-ui-toggle-agent-panel")}
+              aria-label={t("command-ui-toggle-agent-panel")}
+              aria-pressed={agentPanelOpen()}
+              data-agent-toggle
+              onClick={toggleAgentPanel}
+            >
+              <svg viewBox="0 0 24 24" class="nav-icon" aria-hidden="true">
+                <path
+                  d="M20 4.5H4A1.5 1.5 0 002.5 6v9A1.5 1.5 0 004 16.5h3.6v3.9l4.6-3.9H20a1.5 1.5 0 001.5-1.5V6A1.5 1.5 0 0020 4.5z"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
             <FailureBoundary region="The toolbar menu"><TopbarOverflowMenu
               onCalendar={topbarActions.calendar}
               onJournals={topbarActions.journals}
@@ -1321,6 +1347,13 @@ export function App(): JSX.Element {
           <PaneTree node={visibleLayoutNode(MAIN_WINDOW_ID)} path={[]} />
           </DrawerBackground>
           <FailureBoundary region="The reference sidebar"><RightSidebar /></FailureBoundary>
+          <Show when={agentPanelOpen()}>
+            <FailureBoundary region="The agent panel">
+              <Suspense fallback={<div class="agent-panel-loading" />}>
+                <AgentPanel />
+              </Suspense>
+            </FailureBoundary>
+          </Show>
         </div>
         <Show when={navigationAtBottom()}>
           <DrawerBackground class="mobile-navigation-toolbar" blockedBy="any">

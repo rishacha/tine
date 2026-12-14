@@ -7,6 +7,7 @@ import { reportUiFailure } from "../uiFailure";
 import { For, Show, Suspense, createEffect, createMemo, createResource, createSignal, createUniqueId, onCleanup, onMount, type JSX } from "solid-js";
 import { DiagnosticsTab } from "./DiagnosticsTab";
 import { PluginsTab } from "./PluginsTab";
+import { AgentSettings } from "./AgentSettings";
 import { QuickShareSettings } from "./QuickShareSettings";
 import { AboutTab } from "./AboutTab";
 import { platformKind } from "../platform";
@@ -108,6 +109,7 @@ const TABS: { id: SettingsTabId; label: Msg }[] = [
   { id: "graph", label: msg("settings-ui-graph") },
   { id: "sharing", label: msg("settings-ui-sharing") },
   { id: "plugins", label: msg("settings-ui-plugins") },
+  { id: "agent", label: msg("settings-ui-agent") },
   { id: "diagnostics", label: msg("settings-ui-help-diagnostics") },
   { id: "shortcuts", label: msg("settings-ui-keyboard-shortcuts") },
   { id: "about", label: msg("settings-ui-about") },
@@ -343,6 +345,9 @@ export function Settings(): JSX.Element {
               </Show>
               <Show when={tab() === "plugins" && pluginsAvailable()}>
                 <PluginsTab />
+              </Show>
+              <Show when={tab() === "agent"}>
+                <AgentSettings />
               </Show>
               <Show when={tab() === "diagnostics"}>
                 <DiagnosticsTab />
