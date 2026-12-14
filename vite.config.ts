@@ -86,7 +86,16 @@ return {
   plugins: [solid(), ...(!viewer ? [twemojiAssets(), pdfjsAssets()] : [])],
   // Upstream's legacy build supplies recent JS API polyfills to existing
   // WebKitGTK/Android WebViews. Main and worker use the same shared policy.
-  resolve: { alias: [{ find: /^pdfjs-dist$/, replacement: fileURLToPath(new URL("./node_modules/pdfjs-dist/legacy/build/pdf.mjs", import.meta.url)) }] },
+  //
+  // The `@cline/llms` entry is the agent's one build-time patch: `@cline/agents`
+  // imports three symbols that package's browser entry does not export, so a
+  // webview build fails without it (ADR 0081; src/agent/runtime/llms-shim.ts).
+  resolve: {
+    alias: [
+      { find: /^pdfjs-dist$/, replacement: fileURLToPath(new URL("./node_modules/pdfjs-dist/legacy/build/pdf.mjs", import.meta.url)) },
+      { find: /^@cline\/llms$/, replacement: fileURLToPath(new URL("./src/agent/runtime/llms-shim.ts", import.meta.url)) },
+    ],
+  },
   define: {
     __BUILD_TIME__: JSON.stringify(BUILD_TIME),
     __GIT_COMMIT__: JSON.stringify(GIT_COMMIT),

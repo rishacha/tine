@@ -25,7 +25,11 @@ export default defineConfig({
     // `npm run test:storage-conformance` (vitest.storage.config.ts), after Rust tests.
     exclude: [...configDefaults.exclude, "src/document/host/nativeConformance.test.ts"],
     setupFiles: ["./src/testSetup.parser.ts"],
-    server: { deps: { inline: ["solid-js"] } },
+    // `solid-js` because the Solid runtime must be the browser build. The SDK
+    // must be inlined for a different reason: an externalized `@cline/agents`
+    // loads its `@cline/llms` import through Node's resolver, which never applies
+    // the alias below and lands on a browser entry missing three symbols (ADR 0081).
+    server: { deps: { inline: ["solid-js", "@cline/agents"] } },
   },
   resolve: {
     conditions: ["browser"],
@@ -33,6 +37,12 @@ export default defineConfig({
       { find: /^solid-js$/, replacement: fileURLToPath(new URL("./node_modules/solid-js/dist/solid.js", import.meta.url)) },
       { find: /^solid-js\/store$/, replacement: fileURLToPath(new URL("./node_modules/solid-js/store/dist/store.js", import.meta.url)) },
       { find: /^solid-js\/web$/, replacement: fileURLToPath(new URL("./node_modules/solid-js/web/dist/web.js", import.meta.url)) },
+      // The same `@cline/llms` alias as vite.config.ts, and for the same reason:
+      // `@cline/agents` imports three symbols its browser entry does not export,
+      // and these conditions resolve the browser entry (ADR 0081;
+      // src/agent/runtime/llms-shim.ts). Without it the agent's tests cannot even
+      // load the SDK. Keep the two entries in step.
+      { find: /^@cline\/llms$/, replacement: fileURLToPath(new URL("./src/agent/runtime/llms-shim.ts", import.meta.url)) },
     ],
   },
   ssr: {
