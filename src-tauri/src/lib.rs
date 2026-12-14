@@ -1,6 +1,7 @@
 //! Module map: debug startup logging; state graph lock; watcher external changes;
 //! graph open/create/warm cache; backup snapshots; settings/session prefs;
 //! spellcheck WebKit integration; platform OS bridges; commands thin IPC.
+mod agent;
 #[cfg(target_os = "android")]
 mod android_clipboard;
 mod android_folder_picker;
@@ -1272,7 +1273,17 @@ pub fn run() {
             seen::mark_page_seen,
             seen::mark_graph_seen,
             seen::forget_seen_page,
-            seen::forget_seen_state
+            seen::forget_seen_state,
+            agent::agent_feature_state,
+            agent::agent_secret_set,
+            agent::agent_secret_clear,
+            agent::agent_model_start,
+            agent::agent_model_abort,
+            agent::models::agent_models_catalog,
+            agent::tools::agent_verb,
+            agent::usage::agent_account_usage,
+            agent::history::agent_history_load,
+            agent::history::agent_history_save
         ])
         .build(context)
         .expect("error while building tauri application")

@@ -83,6 +83,18 @@ app-data entry the released Tine writes as read as-is or master-only.
 
 Graph link identity costs one tiny file per graph written once, zero bytes/files per ordinary 1- or 60-block edit and zero transport. Opening and browsing only read it; a copied graph shares it, with a device-local choice remembered in the existing settings JSON. Existing malformed identity is preserved and reported.
 
+The built-in agent's own records (ADR 0081) live in app data, not in the graph, and add
+two formats. `agent/secrets.json` (`agent-secrets-json`) holds the OpenRouter key **only
+where no OS credential store is reachable**, so on desktop it is usually absent.
+`agent/history.json` (`agent-history-json`, this change) holds the conversation list:
+`{v, conversations:[…]}`, version 1, capped at 50 conversations / 400 blocks each / 8
+MiB, written owner-only through `device_io::atomic_write_private` and read back whole.
+Its rows carry no graph-specific data (no page paths, no revisions), which is what makes
+the record the unit a syncing device will exchange; a version this build does not know is
+**refused**, never migrated or half-read. Source:
+`src-tauri/src/agent/{secrets,history}.rs`; contract: `docs/contracts/agent-tools.md`
+§Secrets and §History.
+
 Quick share's records (ADR 0076) cost no graph bytes. The share's in-graph
 trace is the `tine.share:: <login>/<gist_id>` property on its export definition
 (`tine.share:: pending/<record id>` while its upload is unconfirmed),

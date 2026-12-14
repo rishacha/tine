@@ -102,11 +102,28 @@ export const PERSISTED_FORMATS = Object.freeze([
   "git-credentials-json",
   // D-20261028-SG, seen design rev 2; docs/adr/0079.
   "seen-git-json",
+  // Martin 2026-12-08 (this change: the OpenRouter key configurable in Settings →
+  // Agent, and syncable later as a client-sealed envelope); docs/adr/0081 §Secrets.
+  // The file exists only where no OS credential store is reachable (mobile today, a
+  // desktop without a Secret Service), so on desktop this format is usually absent.
+  "agent-secrets-json",
+  // Martin 2026-12-09 (this change: durable agent history, asked for as "locally
+  // stored and synced once the sync server comes up"). App data, not the graph:
+  // {v, conversations:[…]} with v=1, capped at 50 conversations / 400 blocks each /
+  // 8 MiB, written owner-only through device_io::atomic_write_private, read back
+  // whole. Nothing graph-specific inside, so the record is what a syncing device will
+  // exchange; docs/adr/0081 §Slice 3, docs/contracts/agent-tools.md §History.
+  "agent-history-json",
 ]);
-export const PINNED_FORMAT_COUNT = 35;
+export const PINNED_FORMAT_COUNT = 37;
 // Writer sites Martin approved after the base, each with its ADR. Only an
 // approved format may add sites here; the count is exact, not a budget.
 export const APPROVED_WRITER_SITES = Object.freeze({
+  // The agent's own app-data records (ADR 0081): `agent/secrets.json`, and the
+  // conversation history. Both are device-local, written whole through the same
+  // owner-only door, and both are read back as they were written — the history's
+  // version is refused rather than migrated, so a newer file is never half-read.
+  "src-tauri/src/agent/history.rs": { sites: 1, approval: "Martin 2026-12-09 (this change: durable agent history); docs/adr/0081 §Slice 3; docs/contracts/agent-tools.md §History" },
   // Not a new format: one rename of an existing git file, `.git/index.lock`, aside to `tine-stale-index-<uuid>.lock`
   // in the same gitdir before deleting it, on the person's "Remove the stale lock" click (ADR 0078 §1 slice 3).
   // Martin approved 2026-10-29, D-20261029-GSL.
@@ -158,6 +175,12 @@ export const APPROVED_WRITER_SITES = Object.freeze({
   // never a graph file). Same category as git_run's CL4 entry.
   "src-tauri/src/owner/git_autocommit.rs": { sites: 1, approval: "Martin 2026-10-18/19 D-20261018-G2/G5, D-20261019-G8/G9 (Tine commits the graph to git); docs/adr/0078" },
   "src-tauri/src/youtube_identity.rs": { sites: 1, approval: "Martin's OG-QBY native YouTube identity task; temporary bundled WebProcess module, no new persisted format" },
+  // Not a persisted format and not a writer of anything durable: the agent panel's
+  // width for this screen, the same device-local preference the two sidebars keep in
+  // src/sidebarSizing.ts (whose two sites sit in the base). A width is a property of
+  // this display, never graph state, and it is deliberately not synced.
+  // Martin 2026-12-08 (this change; ADR 0081 Phase 1 Slice 2).
+  "src/agent/panelSizing.ts": { sites: 1, approval: "Martin 2026-12-08 (this change, ADR 0081 Slice 2): the agent panel's width, device-local like the sidebar widths in src/sidebarSizing.ts, not a persisted format" },
 });
 
 export function checkFormatCount(formats = PERSISTED_FORMATS) {

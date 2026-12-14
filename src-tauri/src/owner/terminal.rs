@@ -321,7 +321,10 @@ fn nodes(n: u64) -> String {
 /// under it. Everything the payload discloses is said here too (`cli-output.md`
 /// "Disclosure fields"): the human text never reads more complete than the
 /// JSON.
-pub(super) fn render(ok: &Value, out: &mut String) {
+///
+/// `pub(crate)` because the agent's read tools answer with the same projection
+/// (`crate::agent::tools`): one rendering, and the model reads what the CLI prints.
+pub(crate) fn render(ok: &Value, out: &mut String) {
     use std::fmt::Write;
     match text(ok, "kind") {
         "page" | "journal" => {
