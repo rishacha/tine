@@ -45,6 +45,12 @@ export function setLeftSidebarReserve(px: number): void {
   leftReserve = px > 0 ? px : 0;
 }
 
+/** The left sidebar's occupied width, for the other right-docked surface: the agent
+ *  panel clamps against the same main-pane minimum, and must count the same sidebar. */
+export function leftSidebarReserve(): number {
+  return leftReserve;
+}
+
 /** Widest the right sidebar may be in a window `windowWidth` px wide: at most 70% of
  * it, and never so wide that the main pane (beside the left sidebar, if open) drops
  * below MAIN_PANE_MIN. Never below RIGHT_MIN. Pure; O(1). */

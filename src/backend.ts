@@ -1048,6 +1048,9 @@ class TauriBackend implements Backend {
   getAppString(key: string, fallback: string) {
     return this.call<string>("get_app_string", { key, default: fallback });
   }
+  agentVerb(call: { verb: string; args: unknown; mode: string; approved?: boolean }) {
+    return this.call<{ text: string; kind: string; truncated?: boolean }>("agent_verb", { call });
+  }
   setAppString(key: string, value: string) {
     return this.call<void>("set_app_string", { key, value });
   }

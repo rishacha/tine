@@ -16,6 +16,10 @@ const EXEMPT: Record<string, string> = {
   "src/components/Block.tsx#Editor.voiceMemoToggle": "native recorder must be cancelled from a stale start result; the app-wide start token guards insertion; a stop or import failure is always reported",
   "src/debug.ts#initDebug": "one-time device debug probe has no graph or route landing",
   "src/graph.ts#loadGraphPath": "the graph transition changes its own binding; its transition lock owns publication; the open-waiting subscription lives only inside its try/finally around loadGraph",
+  "src/agent/host.ts#endRun": "the run is closed *after* the writes it records, fire-and-forget on purpose: a failure leaves a run `run revert` can still undo, and failing the task over bookkeeping would be the worse outcome",
+  "src/agent/host.ts#relayToolCall": "the agent host owns every tool reply: a read answers only while its task is still the active one (host.ts drops the result otherwise), the worker drops a result for a call it no longer waits on, and the read itself is graph-scoped, so Rust refuses a stale binding before any page is read",
+  "src/agent/host.ts#revertRun": "a revert is the user's own action, awaited by the panel that shows its outcome, and graph-scoped: Rust refuses a stale binding before any page is touched",
+  "src/agent/host.ts#runFor": "the run is the task's own bookkeeping, held on the active task (dropped when the task ends) and opened through the same graph-scoped call, so a stale binding is refused before anything is read",
   "src/plugins/manager.ts#uninstall": "device-local plugin removal completes in the process-wide manager across graph navigation",
   "src/plugins/registry.ts#loadVerifiedCachedRegistry": "device-local verified registry cache load has no graph or route landing",
   "src/assetSettings.ts#initAssetSettings": "preference revision gates the device-local signal",
@@ -64,6 +68,10 @@ const EXEMPT_CALLS: Record<string, string[]> = {
   "src/components/Block.tsx#Editor.voiceMemoToggle": ["stopRecording", "startRecording"],
   "src/debug.ts#initDebug": ["debugInfo"],
   "src/graph.ts#loadGraphPath": ["loadGraph", "onGraphOpenWaiting", "onGraphOpenOwnerWaiting"],
+  "src/agent/host.ts#endRun": ["agentVerb"],
+  "src/agent/host.ts#relayToolCall": ["agentVerb"],
+  "src/agent/host.ts#revertRun": ["agentVerb"],
+  "src/agent/host.ts#runFor": ["agentVerb"],
   "src/plugins/manager.ts#uninstall": ["uninstallPlugin", "setAppString"],
   "src/plugins/registry.ts#loadVerifiedCachedRegistry": ["loadPluginRegistryCache"],
   "src/assetSettings.ts#initAssetSettings": ["getAppString"],
@@ -165,6 +173,8 @@ const NON_DURABLE_BACKEND_METHODS = new Set([
   "syncConflictDiff", "duplicateJournalDiff", "conflictInventory", "vcsMarkerConflictDiff", "liveConflictDiff", "onConflictsChanged", "search", "runGraphSearch", "quickSwitch", "captureQuickSwitch",
   "listTemplates", "resolveBlock", "resolveBlocks", "previewBlock", "readAsset", "pdfAssetSource", "streamAsset",
   "readLocalImage", "readClipboardImage", "clipboardFiles", "readTextFile", "confirm", "pickFolder", "readCssFile", "saveCssFile", "revealExport",
+  // The agent's graph read (ADR 0081): a read, bounded in Rust by a read allow-list.
+  "agentVerb",
   // prepareGraphFolder: iOS container check + iCloud download before a graph
   // bind; it writes no graph data (master 027b5ae15).
   "pickGraphFolder", "prepareGraphFolder", "pickFile", "capturePhoto", "startRecording", "stopRecording", "cancelRecording",

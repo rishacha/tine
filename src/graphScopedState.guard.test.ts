@@ -48,6 +48,15 @@ const CLASSIFIED: Record<string, string> = {
   "src/panes.ts#layouts": "per-window pane layout trees keyed by window id (pane ids, split ratios), not graph content; page routes live in the routers",
   "src/panes.ts#focusedPanes": "focused pane id per window id, not graph content",
   "src/plugins/registry.ts#registryPersistenceError": "device-local registry message",
+  // The agent's chat state, added with the panel (ADR 0081 Slice 2): the user's own
+  // messages, the mode, the chosen model, pending attachments and token totals, keyed
+  // by a generated conversation id. No graph content is held as a target, and nothing
+  // here writes the graph (the agent has no tools yet). It is deliberately *not*
+  // cleared on a graph switch — a conversation is about the work, and someone looking
+  // at another graph mid-answer should not lose it. Slice 3 moves it behind the
+  // graph-scoped AgentStore; agent edits become graph-scoped when write tools exist.
+  "src/agent/conversations.ts#store":
+    "the window's chat state, no graph content held as a target and no graph writer (the agent has no tools yet); Slice 3 moves it behind the graph-scoped AgentStore",
   "src/ui.ts#accentColor": "device preference",
   "src/ui.ts#pagePropsPanel": "carries its own captureBinding(); loadGraphPath closes it and writeOne refuses when !bindingCurrent (asyncOwnership guard)",
   "src/ui.ts#recentPages": "clearRecent() on a switch; navigation only",
@@ -143,6 +152,7 @@ const BOUNDED_COLLECTIONS: Record<string, string> = {
   "src/document/workingSet.ts#viewportPins": "one accessor per mounted live reference row; MountedRefGroup registers on mount and its Solid cleanup removes it, so a graph switch empties it with its surfaces",
   "src/editorController.ts#editEntryGuards": "one guard per mounted native property input; FieldCell registers on mount and its Solid cleanup removes it on commit, cancel or unmount; captureResultDraft still guards the write's binding",
   "src/themes/fontAvailability.ts#memo": "one answer per leading font family of an installed theme row (at most 3 per theme, 32 themes), cleared at MEMO_LIMIT=256; device-level font presence, no graph state",
+  "src/agent/runtime/worker.ts#runs": "one conversation per entry, holding that conversation's SDK runtime (whose transcript is the conversation's memory); bounded at MAX_RUNS=16 by dropping the least recently used conversation on each run or compaction (evict in src/agent/runtime/worker.ts), while the panel keeps at most MAX_CONVERSATIONS=12 conversations of its own, so the map holds no graph state and dies with its worker",
   "src/inputCapability.ts#watched": "one entry per media-query string asked (pointer: coarse, any-pointer: coarse); app-lifetime, no graph state",
   "src/assetCache.ts#cache": "MAX_CACHE_ENTRIES=128 / MAX_CACHE_BYTES=128MiB retained LRU, plus pending mounted reads",
   "src/assetCache.ts#liveEntries": "active asset leases only; last release deletes the evicted entry; clearAssetBlobCache ends graph reuse",

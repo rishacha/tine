@@ -13,6 +13,7 @@ import { mockQuickShareCommands } from "./mockQuickShare";
 import { mockGitCommands } from "./mockGit";
 import { mockPageHost } from "./mockPageHost";
 import { createMockCaptureReceipts } from "./mockCaptureReceipts";
+import { mockAgentVerb } from "./mockAgent";
 import type { BacklinkFilterContext, BacklinkFilterTarget, BlockDto, BlockPreview, GuideCopyResult, GuidePage, Highlight, PageDto, PageEntry, PageInventory, PageInventoryEntry, PageModified, PdfState, QueryExecution, QueryExportBatch, QueryExportSpec, RefGroup, ResolvedPage } from "./types";
 import { SAMPLE_PDF_B64 } from "./sample-pdf";
 import { previewDtoSubtree } from "./previewProjection";
@@ -1595,6 +1596,10 @@ export function mockBackend(extraPages: PageDto[] = conflictDemoBodies().map((bl
     async setAppString(key: string, value: string): Promise<void> {
       mockAppStrings[key] = value;
     },
+    // The agent's graph read (ADR 0081), from its own file: mock.ts is past the size
+    // ratchet, so it may not grow (src/mockAgent.ts).
+    agentVerb: (call: { verb: string; args: unknown; mode: string; approved?: boolean }) =>
+      mockAgentVerb(call, PAGES),
     async setUiLocale(): Promise<void> { /* no native shell in the mock */ },
     async applySpellcheck(): Promise<void> { /* no native webview in the mock */ },
     // A representative set so the picker renders in the browser mock / harness.

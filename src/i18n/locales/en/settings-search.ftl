@@ -1,6 +1,8 @@
 
 # Interface text; variables carry untranslated names, paths or diagnostic details.
 settings-search-language = Language
+settings-search-agent-api-key = OpenRouter API key
+settings-search-agent-api-key-openrouter-model-assistant = openrouter api key model assistant built-in agent provider notes writes
 settings-search-interface-translation-locale-menus = interface translation locale menus
 settings-search-theme-mode = Theme mode
 settings-search-light-dark-system = light dark system

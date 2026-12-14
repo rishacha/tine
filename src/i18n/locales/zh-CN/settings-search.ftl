@@ -1,5 +1,9 @@
 settings-search-language = 语言
 
+settings-search-agent-api-key = OpenRouter API 密钥
+
+settings-search-agent-api-key-openrouter-model-assistant = 密钥 模型 智能体 助手 内置 openrouter
+
 settings-search-interface-translation-locale-menus = 界面 翻译 区域 菜单
 
 settings-search-theme-mode = 主题模式

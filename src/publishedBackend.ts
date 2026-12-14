@@ -1111,6 +1111,9 @@ export const PUBLISHED_CONSTANT_METHODS = [
  *  capture, native UI, OS. Pinned here so a new `Backend` method must be
  *  classified deliberately. */
 export const PUBLISHED_REFUSED_METHODS = [
+  // The agent's graph read: a published export is a static snapshot with no owner
+  // behind it, so there is no graph to answer a tool call (and no model proxy either).
+  "agentVerb",
   "quickShareTestConnection",
   "addDefenderExclusion",
   "savePages",
