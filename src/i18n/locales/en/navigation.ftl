@@ -59,6 +59,7 @@ right-sidebar-collapse-all = Collapse all
 right-sidebar-expand-all = Expand all
 
 right-sidebar-close-all = Close all
+right-sidebar-open-agent = Agent chat
 
 right-sidebar-close-sidebar-t-r = Close sidebar (t r)
 

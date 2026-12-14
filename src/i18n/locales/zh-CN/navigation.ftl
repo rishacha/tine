@@ -58,6 +58,8 @@ right-sidebar-expand-all = 全部展开
 
 right-sidebar-close-all = 全部关闭
 
+right-sidebar-open-agent = 智能体对话
+
 right-sidebar-close-sidebar-t-r = 关闭侧边栏（t r）
 
 right-sidebar-nothing-open-shift-click-a-page-or-block = 尚未打开任何内容。按住 Shift 点击页面或块即可在此打开。

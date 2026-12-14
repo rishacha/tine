@@ -59,6 +59,7 @@ command-ui-reset-zoom = Reset interface zoom
 command-ui-toggle-brackets = Toggle reference brackets
 command-ui-toggle-left-sidebar = Toggle left sidebar
 command-ui-toggle-right-sidebar = Toggle right sidebar
+command-ui-toggle-agent-panel = Toggle the agent panel
 command-ui-open-settings = Open settings
 command-page-export-pdf = Export current page to PDF…
 command-ui-toggle-wide-mode = Toggle wide mode

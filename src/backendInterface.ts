@@ -734,6 +734,27 @@ export interface Backend {
    *  the key + default. Used by the asset-filename format template. */
   getAppString(key: string, fallback: string): Promise<string>;
   setAppString(key: string, value: string): Promise<void>;
+  /** One graph read for the built-in agent's tools (ADR 0081). Read-only by
+   *  construction: Rust refuses every verb outside its read allow-list, and refuses a
+   *  write outright in Plan mode, so this cannot become a write path. Graph-scoped, so
+   *  it carries the window's binding generation like any other read. */
+  agentVerb(call: {
+    verb: string;
+    args: unknown;
+    mode: string;
+    /** The user's decision, for a write. Rust refuses a write without it. */
+    approved?: boolean;
+  }): Promise<{
+    /** The graph as text, with the same projection `tine page show` prints. */
+    text: string;
+    /** The payload's kind (`page`, `search`, …), for the transcript's label. */
+    kind: string;
+    /** Set when the answer was cut to the tool's cap. */
+    truncated?: boolean;
+    /** The run a `run.begin` opened. The page stamps it on the task's writes and
+     *  reverts the task as one unit; absent for every other verb. */
+    run?: string;
+  }>;
   /** The UI locale the frontend resolved (tine#107): native shell text (the
    *  tray) follows it, since native code never negotiates or formats messages. */
   setUiLocale(locale: string): Promise<void>;

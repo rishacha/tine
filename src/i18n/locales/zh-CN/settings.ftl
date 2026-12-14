@@ -324,6 +324,7 @@ settings-ui-graph = 图谱
 settings-ui-sharing = 分享
 
 settings-ui-plugins = 插件
+settings-ui-agent = 智能体
 
 settings-ui-help-diagnostics = 帮助与诊断
 

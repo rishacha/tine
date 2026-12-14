@@ -112,6 +112,7 @@ command-ui-toggle-brackets = 切换引用括号
 command-ui-toggle-left-sidebar = 切换左侧边栏
 
 command-ui-toggle-right-sidebar = 切换右侧边栏
+command-ui-toggle-agent-panel = 切换智能体面板
 
 command-ui-open-settings = 打开设置
 

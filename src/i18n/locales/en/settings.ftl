@@ -242,6 +242,7 @@ settings-ui-backups-recovery = Backups & recovery
 settings-ui-graph = Graph
 settings-ui-sharing = Sharing
 settings-ui-plugins = Plugins
+settings-ui-agent = Agent
 settings-ui-help-diagnostics = Help & diagnostics
 settings-ui-keyboard-shortcuts = Keyboard shortcuts
 settings-ui-about = About
