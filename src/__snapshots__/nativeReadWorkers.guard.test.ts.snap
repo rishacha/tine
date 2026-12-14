@@ -2,6 +2,7 @@
 
 exports[`L7s4-03 native read dispatch > requires review for every new synchronous command 1`] = `
 [
+  "agent_model_abort",
   "app_architecture",
   "app_platform",
   "apply_spellcheck",

@@ -7,8 +7,18 @@
 //! test; adding a command means adding its name here.
 
 /// Every registered command's name (last path segment), sorted.
-pub(crate) const KNOWN_COMMANDS: [&str; 250] = [
+pub(crate) const KNOWN_COMMANDS: [&str; 260] = [
     "add_defender_exclusion",
+    "agent_account_usage",
+    "agent_feature_state",
+    "agent_history_load",
+    "agent_history_save",
+    "agent_model_abort",
+    "agent_model_start",
+    "agent_models_catalog",
+    "agent_secret_clear",
+    "agent_secret_set",
+    "agent_verb",
     "app_architecture",
     "app_platform",
     "apply_journal_filename_migrations",
