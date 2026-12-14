@@ -183,6 +183,13 @@ x11 = { version = "2.21.0", features = ["xlib"] }
 # driver atexit teardown (which double-frees → SIGABRT coredump on many Mesa/driver
 # combos). See platform::kill_webkit_children and GH #28.
 
+# The agent's key vault (ADR 0081 §Secrets): the OS keychain on desktop, with an
+# owner-only app-data file as the fallback for a session without a Secret Service.
+# Deliberately absent from the mobile sections, so a mobile build cannot fail on a
+# credential store Tine has not verified on a device yet.
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "4.2.0", default-features = false, features = ["v1", "apple-native-keyring-store"] }
+
 [target.'cfg(windows)'.dev-dependencies]
 # Keep auto-started serve descendants inside the integration test's cleanup guard.
 windows-sys = { version = "0.61.2", features = ["Win32_System_JobObjects", "Win32_System_Diagnostics_ToolHelp"] }

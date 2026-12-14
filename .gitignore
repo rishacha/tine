@@ -21,6 +21,7 @@ dist
 /.direnv/
 
 # Local scratch
+/.plans/
 /scratch
 /artifacts/
 samples/*/publish

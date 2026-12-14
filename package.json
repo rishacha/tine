@@ -72,6 +72,8 @@
     "theme:docs-screenshots": "node scripts/shot-theme-docs.mjs"
   },
   "dependencies": {
+    "@cline/agents": "0.2.2",
+    "@cline/shared": "0.2.2",
     "@fluent/bundle": "^0.19.1",
     "@fontsource-variable/noto-emoji": "^5.2.12",
     "@tauri-apps/api": "^2.12.3",
