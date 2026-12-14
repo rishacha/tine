@@ -1,0 +1,749 @@
+/* The agent panel (ADR 0081): a right-docked conversation, styled to sit beside the
+   reference sidebar rather than look like a separate application. Colours come from
+   the theme (`src/styles/theme.css`), never from literals, so every theme carries it. */
+
+.agent-panel {
+  position: relative;
+  width: 360px;
+  /* The same window bounds as the reference sidebar (GH #521), so a stored wide
+     width on a smaller window cannot swallow the main pane. */
+  max-width: min(calc(70vw / var(--interface-zoom, 1)), calc(calc(100vw / var(--interface-zoom, 1)) - 360px));
+  flex: 0 0 auto;
+  border-left: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.agent-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  padding: 8px 10px 8px 14px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+/* The header toolbar and the composer share these small icon buttons, so a control
+   looks the same wherever it appears. */
+.agent-panel-actions,
+.agent-panel-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.agent-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+  padding: 4px;
+  border-radius: 4px;
+}
+
+.agent-icon-btn:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.agent-icon-btn.active {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.agent-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.agent-icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* The drag handle, on the panel's left edge: the same interaction as the reference
+   sidebar's resizer, including persisting the width on release. */
+.agent-panel-resizer {
+  position: absolute;
+  left: -3px;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  z-index: 2;
+  cursor: col-resize;
+}
+
+.agent-panel-resizer:hover {
+  background: var(--border-color);
+}
+
+/* The conversation list, under the header. Capped in height so a long history never
+   pushes the transcript out of the panel. */
+.agent-history {
+  max-height: 45%;
+  overflow-y: auto;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.agent-history-head {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  padding: 2px 12px 6px;
+}
+
+.agent-history-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px 0 10px;
+}
+
+.agent-history-row.active {
+  background: var(--bg-tertiary);
+}
+
+.agent-history-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+  padding: 5px 4px;
+}
+
+.agent-history-title {
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-history-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-history-note {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  padding: 6px 12px;
+}
+
+.agent-panel-hint {
+  padding: 8px 14px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.agent-panel-transcript {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agent-panel-empty,
+.agent-panel-thinking {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.agent-panel-thinking {
+  font-style: italic;
+}
+
+.agent-block {
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+
+/* The user's own message is marked by a rule rather than a label: it reads as a
+   quotation of what was asked, and needs no translation. */
+.agent-block-user {
+  border-left: 2px solid var(--border-color);
+  padding-left: 8px;
+}
+
+.agent-block-note {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.agent-block-error {
+  color: var(--tine-danger-color, var(--palette-danger));
+}
+
+.agent-block-reasoning,
+.agent-block-live .agent-block-reasoning {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.agent-block-label {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.agent-panel-notice {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 8px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border-color);
+}
+
+.agent-panel-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+.agent-panel-input {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.agent-panel-loading {
+  width: 360px;
+  flex: 0 0 auto;
+  border-left: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+}
+
+/* The composer's controls: Plan/Act, the model picker, the attachment button and Send
+   or Stop, in one wrapping row. */
+.agent-panel-controls {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.agent-mode {
+  display: flex;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.agent-mode-button {
+  background: var(--bg-primary);
+  border: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 9px;
+  cursor: pointer;
+}
+
+.agent-mode-button.active {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* The model picker: a compact button with the current id, and a popover list. */
+.agent-model {
+  position: relative;
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.agent-model-button {
+  width: 100%;
+  text-align: left;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 8px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-model-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Anchored to the button's right edge and opening upward: the panel itself sits at
+   the window's right edge, so a leftward-opening menu stays on screen. */
+.agent-model-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  width: min(340px, 80vw);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+.agent-model-search {
+  width: 100%;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.agent-model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.agent-model-option {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--text-primary);
+  font: inherit;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.agent-model-option:hover,
+.agent-model-option.active {
+  background: var(--bg-tertiary);
+}
+
+.agent-model-option-name {
+  font-size: 12.5px;
+}
+
+.agent-model-option-id,
+.agent-model-option-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.agent-model-note {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  padding: 2px 4px;
+}
+
+/* Attachments: chips while composing, thumbnails or names in the transcript. */
+.agent-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.agent-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  font-size: 11.5px;
+  background: var(--bg-tertiary);
+  border-radius: 4px;
+  padding: 2px 4px 2px 6px;
+}
+
+.agent-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+}
+
+.agent-file-size,
+.agent-file-icon {
+  color: var(--text-muted);
+}
+
+.agent-file-thumb-sm {
+  width: 18px;
+  height: 18px;
+}
+
+.agent-file-thumb {
+  width: 64px;
+  height: 64px;
+}
+
+.agent-file-thumb,
+.agent-file-thumb-sm {
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid var(--border-color);
+}
+
+.agent-file-remove {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 0 2px;
+}
+
+.agent-file-remove:hover {
+  color: var(--text-primary);
+}
+
+.agent-block-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+/* The file input is the label's own content: the icon is the button. */
+.agent-attach-input {
+  display: none;
+}
+
+.agent-attach-button {
+  cursor: pointer;
+}
+
+.agent-drop-hint {
+  border: 1px dashed var(--border-color);
+  border-radius: 4px;
+  padding: 6px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.agent-panel-warn {
+  color: var(--tine-danger-color, var(--palette-danger));
+}
+
+/* A compaction's summary streams into the live block, styled as the working note it
+   is rather than as an answer. */
+.agent-block-compacting .agent-block-text,
+.agent-block-summary .agent-block-text {
+  color: var(--text-muted);
+}
+
+.agent-block-summary {
+  border-left: 2px solid var(--border-color);
+  padding-left: 8px;
+}
+
+/* The context meter: what this conversation has spent, how full its window is, and
+   the one action that gives context back. */
+.agent-panel-meter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* The meter, its context bar and the account's spend. The bar is the window used;
+   the spend line is OpenRouter's own accounting, shown only after the user asks
+   for it (the button costs a request). */
+.agent-panel-meter-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.agent-meter-bar {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--bg-tertiary);
+  overflow: hidden;
+}
+
+.agent-meter-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent-color);
+}
+
+.agent-meter-bar[data-agent-meter-level="high"] .agent-meter-fill {
+  background: var(--tine-danger-color, var(--palette-danger));
+}
+
+.agent-meter-spend-button {
+  background: none;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.agent-meter-spend-button:hover:not(:disabled) {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.agent-meter-spend-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.agent-meter-spend {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.agent-meter-spend-error {
+  color: var(--tine-danger-color, var(--palette-danger));
+}
+
+.agent-meter-compact {
+  margin-left: auto;
+  background: none;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.agent-meter-compact:hover:not(:disabled) {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.agent-meter-compact:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.app-container[data-mobile-drawer-mode="true"] .agent-panel-resizer {
+  display: none;
+}
+
+/* A tool call: what the agent looked up, and how it went. Muted, because it is
+   bookkeeping the user watches rather than prose they read. */
+.agent-block-tool {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.agent-tool-mark {
+  flex: 0 0 auto;
+  width: 12px;
+  text-align: center;
+}
+
+.agent-block-tool[data-agent-tool="error"] .agent-tool-mark,
+.agent-block-tool[data-agent-tool="error"] .agent-tool-reason {
+  color: var(--tine-danger-color, var(--palette-danger));
+}
+
+.agent-tool-label {
+  color: var(--text-primary);
+}
+
+.agent-tool-reason::before {
+  content: "· ";
+}
+
+/* The approval card (Phase 2): one write, shown before it runs. It sits in the panel's
+   footer above the composer — inline rather than a modal, because the loop is blocked
+   on the answer and a modal over a closed panel would be a decision nobody can make. */
+.agent-approval {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-secondary, var(--bg-primary));
+  font-size: 12px;
+}
+
+.agent-approval-title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.agent-approval-tool {
+  margin-top: 2px;
+  color: var(--text-primary);
+}
+
+.agent-approval-detail-label {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* The model's own arguments, as they will be sent. Long values scroll rather than
+   pushing the buttons out of reach — a 48 KiB insert must not hide Approve. */
+.agent-approval-detail {
+  margin: 4px 0 0;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.agent-approval-row {
+  display: grid;
+  grid-template-columns: minmax(64px, max-content) 1fr;
+  gap: 2px 8px;
+  padding: 2px 0;
+  border-top: 1px solid var(--border-color);
+}
+
+.agent-approval-row dt {
+  color: var(--text-muted);
+  font-family: var(--tine-mono-font, monospace);
+  font-size: 11px;
+}
+
+.agent-approval-row dd {
+  margin: 0;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The one thing the card must not understate: what a rename or a delete cannot promise.
+   The same danger color the panel's own warnings use. */
+.agent-approval-note {
+  margin-top: 8px;
+  color: var(--tine-danger-color, var(--palette-danger));
+}
+
+.agent-approval-hint {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Spacing only: the row itself is <DialogActions> (D-20261018-UI1), which owns the
+   order of Deny and Approve and the narrow-dialog behaviour. */
+.agent-approval-actions {
+  margin-top: 10px;
+}
+
+.agent-approval-approve {
+  border-color: var(--link-color);
+  font-weight: 600;
+}
+
+/* The run bar (Phase 2): one line offering to undo the task's changes, shown once a
+   task has opened a git run. It is not a card and does not block anything. */
+.agent-run-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.agent-run-hint {
+  flex: 1 1 auto;
+}
+
+.agent-run-revert {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.agent-run-revert:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+/* Mobile: the panel is a drawer over the content, exactly like the reference
+   sidebar's drawer mode (app.css §Drawer mode), so it never squeezes a phone's main
+   pane. App's one reactive width classifier drives it — no second media query. */
+.app-container[data-mobile-drawer-mode="true"] .agent-panel,
+.app-container[data-mobile-drawer-mode="true"] .agent-panel-loading {
+  position: fixed;
+  top: var(--system-inset-top);
+  bottom: var(--system-inset-bottom);
+  right: var(--system-inset-right);
+  left: auto;
+  z-index: 90;
+  width: min(
+    var(--mobile-drawer-width, 320px),
+    calc(100% - 44px - var(--system-inset-left) - var(--system-inset-right))
+  ) !important;
+  max-width: calc(100% - 44px - var(--system-inset-left) - var(--system-inset-right));
+  flex: none !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .28);
+}

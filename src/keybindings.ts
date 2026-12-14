@@ -20,6 +20,7 @@ import { browserPlatform } from "./browserPlatform";
 // listed command is remappable from config.edn.
 
 import { openSwitcher, closeSwitcher, openCommandPalette, openDevtools, toggleTheme, toggleSidebar, openSettings, toggleHelpPopup, toggleRightSidebar, toggleWideMode, toggleDocumentMode, toggleFocusMode, toggleDimInactiveBlocks, focusMode, exitFocusMode, carryDays, showBrackets, changeShowBrackets, openPdfExport, dismissMobileDrawer } from "./ui";
+import { toggleAgentPanel } from "./agent/panel";
 import { pushToast } from "./toasts";
 import { msg, render, renderEnglish, type UiText, type Msg } from "./i18n";
 import { customCssDisabled, setCustomCssDisabled } from "./customCss";
@@ -407,6 +408,7 @@ const COMMANDS: CommandDef[] = [
   { id: "ui/toggle-brackets", binding: "mod+c mod+b", label: msg("command-ui-toggle-brackets"), scope: "global", run: () => changeShowBrackets(!showBrackets()), global: true },
   { id: "ui/toggle-left-sidebar", binding: "t l", label: msg("command-ui-toggle-left-sidebar"), scope: "global", run: toggleSidebar },
   { id: "ui/toggle-right-sidebar", binding: "t r", label: msg("command-ui-toggle-right-sidebar"), scope: "global", run: toggleRightSidebar },
+  { id: "ui/toggle-agent-panel", binding: "", label: msg("command-ui-toggle-agent-panel"), scope: "global", run: toggleAgentPanel },
   { id: "ui/open-settings", binding: "t s", alias: "mod+,", label: msg("command-ui-open-settings"), scope: "global", run: openSettings },
   { id: "appearance/edit-custom-css", binding: "", label: msg("command-appearance-edit-custom-css"), scope: "global", run: () => void openCssEditor(false) },
   { id: "appearance/open-custom-css-default-app", binding: "", label: msg("command-appearance-open-custom-css-default-app"), scope: "global", available: () => !isMobilePlatform, run: () => { if (!isMobilePlatform) void openCssInDefaultApp(false); } },

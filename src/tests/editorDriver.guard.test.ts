@@ -21,6 +21,7 @@ const OTHER_TEXTAREAS = new Map<string, string>([
   ["src/commentNamePrompt.test.tsx", "Standalone comment-reply-draft (CommentParts.tsx) of the reply composer; no block editor is mounted or driven."],
   ["src/commentMargin.test.tsx", "Standalone comment-reply-draft (CommentParts.tsx); no block editor is touched."],
   ["src/assetLanding.test.ts", "Inert AssetEditorToken identity fixture; no mounted editor or textarea state is accessed."],
+  ["src/components/AgentPanel.test.tsx", "Standalone agent-panel chat composer (AgentPanel.tsx); the block editor is never mounted or driven."],
   ["src/components/QueryCrossingNotice.test.tsx", "Standalone query-text-pane-input (QueryBuilder.tsx)."],
   ["src/components/QueryWorkspace.test.tsx", "Standalone query-text-pane-input (QueryBuilder.tsx)."],
   ["src/textareaPrimarySelection.test.tsx", "Standalone PRIMARY-selection fixtures; the block-editor placeholder assertion is textarea-kind guarded."],
