@@ -130,6 +130,7 @@ pageInstanceGeneration  # why: shown query results stay live while their source 
 pageLoadRefusalMessage  # why: a surface shows why its page did not load inline; batchJ1
 pageRoots
 pageVisibleOrder
+pageWritable  # why: the store's page write gate (audit L9-06) decides whether a page may be written at all, so the record-home choice, history and the host wiring all ask it; batchLifeOS-record-home
 pasteClipboardPayload
 pendingDataRevision  # why: query and reference membership waits for the ordinary final save revision without changing autosave; batchog-w5-refs
 persistBlockRefTarget

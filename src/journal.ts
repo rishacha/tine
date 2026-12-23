@@ -1,6 +1,7 @@
 import { createEffect, createSignal, untrack } from "solid-js";
 import { format_journal_date, parse_journal_format_json } from "./render/wasm/lsdoc_wasm.js";
 import { onAppReturn } from "./windowRealm";
+import { parseIsoDateLike } from "./sheet/typed";
 
 /** Journal dates and title formatting. `journalTitle` and `parseJournalTitle`
  * read the graph's active display format set by `setJournalTitleFormat`;
@@ -211,4 +212,16 @@ function journalParts(name: string): JournalDateParts | null {
 export function parseJournalTitle(name: string): Date | null {
   const parts = journalParts(name);
   return parts ? localCalendarDate(parts.y, parts.m - 1, parts.d) : null;
+}
+
+/** The journal page title an ISO date/time VALUE names, or null when the value is not a
+ *  whole date (`YYYY-MM-DD[ HH:MM[:SS]]`, the ONE recognizer in `sheet/typed.ts`). A date
+ *  is a link to its day — Logseq's model, and what makes a record's `at::` chip clickable
+ *  (ADR 0088) — so every surface that shows a date value can navigate with this. Pure;
+ *  O(value length), no page read. */
+export function journalTitleForDate(value: string): string | null {
+  const parts = parseIsoDateLike(value);
+  if (!parts) return null;
+  const date = localCalendarDate(parts.y, parts.m, parts.d);
+  return date ? journalTitle(date) : null;
 }

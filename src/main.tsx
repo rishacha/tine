@@ -38,6 +38,7 @@ import "./styles/app.css";
 import "./styles/touchGestures.css"; // after app.css: its .sel-toolbar-mobile overrides .sel-toolbar
 import "./styles/topbar.css";
 import "./styles/readiness.css";
+import "./styles/sheetLinks.css"; // a sheet cell's links: tag chips and the `page` column
 import "./styles/themePresentation.css";
 import "./styles/pdf-workspace.css";
 import "./styles/settingsControls.css";

@@ -36,25 +36,29 @@ function decimalPair(text: string, at: number): number {
 }
 
 // The ONE recognizer of the sheet ISO date grammar (`yyyy-mm-dd`, optional
-// ` HH:MM`/`THH:MM` tail) — DatePicker, typed cells, and field writes all
-// read through here; a second regex of this shape elsewhere is a bug.
+// ` HH:MM`/`THH:MM` tail, optional seconds) — DatePicker, typed cells, and field
+// writes all read through here; a second regex of this shape elsewhere is a bug.
 export interface IsoDateParts {
   y: number;
   m: number; // 0-based month, Date-style
   d: number;
+  /** `HH:MM` as written, plus `:SS` when the value carried seconds — a record's
+   *  timestamp is `YYYY-MM-DD HH:MM[:SS]` (`.plans/lifeos.md` §2.1). Readers that
+   *  want whole minutes read the first five characters (`dateToUtcDate`). */
   time: string | null;
 }
 
 export function parseIsoDateLike(value: string): IsoDateParts | null {
-  const m = /^\s*(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?\s*$/.exec(value);
+  const m = /^\s*(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?\s*$/.exec(value);
   if (!m) return null;
   const y = Number(m[1]);
   const mo = Number(m[2]);
   const d = Number(m[3]);
   const hh = m[4] == null ? 0 : Number(m[4]);
   const mm = m[5] == null ? 0 : Number(m[5]);
-  if (!validIsoDay(y, mo, d) || hh > 23 || mm > 59) return null;
-  return { y, m: mo - 1, d, time: m[4] == null ? null : `${m[4]}:${m[5]}` };
+  const ss = m[6] == null ? 0 : Number(m[6]);
+  if (!validIsoDay(y, mo, d) || hh > 23 || mm > 59 || ss > 59) return null;
+  return { y, m: mo - 1, d, time: m[4] == null ? null : `${m[4]}:${m[5]}${m[6] == null ? "" : `:${m[6]}`}` };
 }
 
 /** Aggregate-prefix policy: a calendar-valid leading `yyyy-mm-dd`, optionally

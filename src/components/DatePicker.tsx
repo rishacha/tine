@@ -96,13 +96,18 @@ function Picker(props: { bid: string; which: DatePickerTarget; x: number; y: num
   const repeater = (): string | null =>
     isScheduleTarget(props.which) && repUnit() ? `${repMode()}${Math.max(1, repNum())}${repUnit()}` : null;
 
-  // Optional clock time (`HH:mm`), like OG's "Add time". Seeded from the existing
-  // timestamp so the entire draft preserves it until commit (GH #30).
+  // Optional clock time, like OG's "Add time". Seeded from the existing timestamp so
+  // the entire draft preserves it until commit (GH #30). A `datetime` PROPERTY is a
+  // record's timestamp (`.plans/lifeos.md` §2.1) and is written `YYYY-MM-DD HH:MM:SS`,
+  // so its picker edits seconds too; a SCHEDULED/DEADLINE line keeps OG's `HH:MM`.
   const [time, setTime] = createSignal<string | null>(sel?.time ?? null);
+  const timesWithSeconds = () => typeof props.which === "object" && "field" in props.which && props.which.fieldType === "datetime";
+  const editsTime = () => isScheduleTarget(props.which) || timesWithSeconds();
   // Default seed when "Add time" is first clicked: the current local time.
-  const nowHHmm = () => {
+  const nowTime = () => {
     const n = appNow();
-    return `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`;
+    const p = (v: number) => String(v).padStart(2, "0");
+    return timesWithSeconds() ? `${p(n.getHours())}:${p(n.getMinutes())}:${p(n.getSeconds())}` : `${p(n.getHours())}:${p(n.getMinutes())}`;
   };
 
   // Days laid out in weeks (leading blanks for the first-of-month offset).
@@ -136,7 +141,10 @@ function Picker(props: { bid: string; which: DatePickerTarget; x: number; y: num
       props.which.insertJournal(journalTitle(localCalendarDate(y, m, d)!));
       return true;
     }
-    const fieldTime = props.which.fieldType === "datetime" ? propDateSelection(bid, props.which.field)?.time : null;
+    // The edited clock time, not the stored one: the time row is editable for a
+    // `datetime` property, and the draft was seeded from the stored value when the
+    // picker opened, so an untouched time still round-trips byte for byte.
+    const fieldTime = timesWithSeconds() ? time() : null;
     return writeFieldVisibly(bid, props.which.field, fieldTime ? `${picked} ${fieldTime}` : picked);
   };
   const [chosen, setChosen] = createSignal({ ...cursor() });
@@ -226,23 +234,23 @@ function Picker(props: { bid: string; which: DatePickerTarget; x: number; y: num
             )}
           </For>
         </div>
-        <Show when={isScheduleTarget(props.which)}>
+        <Show when={editsTime()}>
           <div class="dp-time" title={t("date-date-picker-optional-clock-time-done-or-clicking-outside-applies-the-date")}>
             <Show
               when={time() !== null}
               fallback={
-                <button class="dp-addtime" onClick={() => setTime(nowHHmm())}>
+                <button class="dp-addtime" onClick={() => setTime(nowTime())}>
                   {t("date-date-picker-add-time")}</button>
               }
             >
               <span class="dp-time-label">{t("date-date-picker-time")}</span>
               <input
                 class="dp-time-input"
-                classList={{ invalid: !!time() && !/^\d{1,2}:\d{2}$/.test(time()!) }}
+                classList={{ invalid: !!time() && !/^\d{1,2}:\d{2}(:\d{2})?$/.test(time()!) }}
                 type="text"
                 inputmode="numeric"
-                placeholder={t("date-date-picker-hh-mm")}
-                maxlength="5"
+                placeholder={timesWithSeconds() ? t("date-date-picker-hh-mm-ss") : t("date-date-picker-hh-mm")}
+                maxlength={timesWithSeconds() ? "8" : "5"}
                 value={time()!}
                 onInput={(e) => setTime(e.currentTarget.value || null)}
               />
@@ -251,6 +259,8 @@ function Picker(props: { bid: string; which: DatePickerTarget; x: number; y: num
               </button>
             </Show>
           </div>
+        </Show>
+        <Show when={isScheduleTarget(props.which)}>
           <div class="dp-repeat" title={t("date-date-picker-done-or-clicking-outside-applies-the-repeat-on-completion-a")}>
             <select
               class="settings-select dp-rep-unit"

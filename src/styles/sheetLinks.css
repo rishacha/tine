@@ -1,0 +1,49 @@
+/* The two links a sheet cell can be. A tag chip opens the tag's page (ADR 0087); the
+   `page` column names the page a record LIVES on (`.plans/lifeos.md` §2.4) — a tag
+   page's table is a view of blocks homed elsewhere, so the column must reach that home,
+   and the block's tag chip comes back the other way. Cursor + affordance only; the
+   chips' colour stays in app.css with the tag vocabulary. */
+.sheet-tag-chip-link,
+.sheet-page-link,
+.sheet-time-chip-link {
+  cursor: pointer;
+}
+
+/* A rollup cell's aggregate disclosure (§9.4): the number, then how many children could
+   not contribute. The query summary's `.qs-skip` (app.css) in a sheet cell — muted and
+   smaller, NEVER part of the cell's value text, so no reader mistakes it for the number. */
+.sheet-skip {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* The typed editor for a time property, beside the reference that names its day: the same
+   pencil the property panel and the sheet cells show. The reference itself is the app's
+   `PageRef` (`.page-ref` in app.css owns the link colour, the hover peek and the cursor), so
+   a time badge is a LINKED REFERENCE with an editor beside it, not a dead chip. */
+.property-time-edit,
+.sheet-cell-edit-time {
+  padding: 0 4px;
+  margin-left: 2px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.property-time-edit:hover,
+.sheet-cell-edit-time:hover {
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+.sheet-page-link {
+  border-bottom: 1px dashed var(--border-color);
+}
+
+.sheet-page-link:hover {
+  border-bottom-style: solid;
+}
