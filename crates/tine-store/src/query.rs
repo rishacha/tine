@@ -5,12 +5,14 @@
 //! references, properties, priority, and Boolean clauses. Unsupported
 //! clauses are returned as diagnostics in `AdvancedResult`.
 
+use crate::date_value_refs::DateNeedles;
 use crate::model::ReadSnapshot;
 use tine_core::date::{JournalDate, JournalFormat};
 use tine_core::doc::{property_key_norm, DocBlock, Document};
 use tine_core::model::{
     BacklinkFilterContext, BacklinkFilterEntry, BacklinkFilterTarget, BlockDto, BlockPreview,
-    Format, PageEntry, PageKind, RefGroup, ReferenceBlockEvidence, ReferenceKind, TemplateDto,
+    Format, PageEntry, PageKind, RefGroup, ReferenceBlockEvidence, ReferenceKind,
+    ReferenceOccurrence, ReferenceSpan, TemplateDto,
 };
 use tine_core::projection::block_to_shallow_dto;
 use tine_core::projection::{block_to_bounded_dto, subtree_node_count};
@@ -719,7 +721,13 @@ fn explicit_reference_names_where(
     accept: &dyn Fn(&DocBlock) -> bool,
     include_header: bool,
 ) -> Vec<String> {
-    fn collect(blocks: &[DocBlock], names: &mut Vec<String>, accept: &dyn Fn(&DocBlock) -> bool) {
+    let format = crate::date_value_refs::journal_format(config);
+    fn collect(
+        blocks: &[DocBlock],
+        names: &mut Vec<String>,
+        accept: &dyn Fn(&DocBlock) -> bool,
+        format: &JournalFormat,
+    ) {
         for block in blocks {
             if accept(block) {
                 names.extend(
@@ -731,8 +739,12 @@ fn explicit_reference_names_where(
                         .flat_map(|reference| refs::namespace_refs(&reference.name))
                         .map(refs::page_key),
                 );
+                // ADR 0089: a whole-ISO date value names its day's journal page,
+                // so the candidate index — and the publication that follows it —
+                // admits the page holding the record.
+                names.extend(crate::date_value_refs::date_reference_names(block, format));
             }
-            collect(&block.children, names, accept);
+            collect(&block.children, names, accept, format);
         }
     }
 
@@ -758,8 +770,11 @@ fn explicit_reference_names_where(
                 .flat_map(|reference| refs::namespace_refs(&reference.name))
                 .map(refs::page_key),
         );
+        names.extend(crate::date_value_refs::date_reference_names(
+            &block, &format,
+        ));
     }
-    collect(&doc.roots, &mut names, accept);
+    collect(&doc.roots, &mut names, accept, &format);
     names.sort_unstable();
     names.dedup();
     names
@@ -771,6 +786,7 @@ fn block_reference_evidence(
     names: &tine_core::reference_evidence::ReferenceNeedles<'_>,
     kind: ReferenceKind,
     config: &tine_core::config::Config,
+    dates: Option<&DateNeedles>,
 ) -> Option<ReferenceBlockEvidence> {
     let result = tine_core::reference_evidence::occurrences_of_kind_prepared(
         block.raw(),
@@ -780,12 +796,48 @@ fn block_reference_evidence(
         kind,
         config,
     );
-    (!result.occurrences.is_empty()).then(|| ReferenceBlockEvidence {
-        block_id: block.uuid.clone(),
-        occurrences: result.occurrences,
-        total: result.total,
-        truncated: result.truncated,
-    })
+    if !result.occurrences.is_empty() {
+        return Some(ReferenceBlockEvidence {
+            block_id: block.uuid.clone(),
+            occurrences: result.occurrences,
+            total: result.total,
+            truncated: result.truncated,
+        });
+    }
+    // ADR 0089: the parser found no reference here, so a whole-ISO date value is
+    // the block's reference to its day. The occurrence is the property value's
+    // own span — the row highlights the text that named the day — under the
+    // property-derived rule every reader already knows.
+    let raw = block.raw();
+    if kind == ReferenceKind::Explicit {
+        if let Some(found) =
+            dates.and_then(|dates| crate::date_value_refs::first_match(block, dates))
+        {
+            return Some(ReferenceBlockEvidence {
+                block_id: block.uuid.clone(),
+                occurrences: vec![ReferenceOccurrence {
+                    matched_name: found.value,
+                    canonical: canonical.to_string(),
+                    kind: ReferenceKind::Explicit,
+                    span: ReferenceSpan {
+                        start: utf16_offset(raw, found.range.start),
+                        end: utf16_offset(raw, found.range.end),
+                    },
+                    rule: "implicit_linkable_property".to_string(),
+                }],
+                total: 1,
+                truncated: false,
+            });
+        }
+    }
+    None
+}
+
+/// A byte offset in `text` as a UTF-16 code-unit offset: the span unit every
+/// reference occurrence carries (block text can hold astral characters).
+fn utf16_offset(text: &str, byte: usize) -> usize {
+    text.get(..byte)
+        .map_or(0, |prefix| prefix.encode_utf16().count())
 }
 
 fn block_has_reference(
@@ -793,6 +845,7 @@ fn block_has_reference(
     names: &tine_core::reference_evidence::ReferenceNeedles<'_>,
     kind: ReferenceKind,
     config: &tine_core::config::Config,
+    dates: Option<&DateNeedles>,
 ) -> bool {
     tine_core::reference_evidence::has_occurrence_prepared(
         block.raw(),
@@ -800,7 +853,8 @@ fn block_has_reference(
         names,
         kind,
         config,
-    )
+    ) || (kind == ReferenceKind::Explicit
+        && dates.is_some_and(|dates| crate::date_value_refs::names_day(block, dates)))
 }
 
 #[cfg(test)]
@@ -833,6 +887,10 @@ fn collect_reference_occurrences_bounded(
     max_bytes: usize,
 ) -> BoundedGroups {
     let config = graph.config();
+    // ADR 0089: the days this query's targets name, prepared once for the whole
+    // walk. A block without a date value answers on its first property, so the
+    // rule costs the walk almost nothing.
+    let dates = DateNeedles::of(names_norm, config);
     let exclude = refs::ReferenceSourceExclusions::new(self_page, config.favorites_page.as_deref());
     let mut budget = ConstructionBudget::new(max_rows, max_bytes);
     // Folded once per query, shared by every block (GH #623, I-25).
@@ -864,12 +922,17 @@ fn collect_reference_occurrences_bounded(
                 })
             {
                 if budget.closed() {
-                    if block_has_reference(&block, &needles, kind, config) {
+                    if block_has_reference(&block, &needles, kind, config, Some(&dates)) {
                         budget.deny_match();
                     }
-                } else if let Some(hit) =
-                    block_reference_evidence(&block, canonical, &needles, kind, config)
-                {
+                } else if let Some(hit) = block_reference_evidence(
+                    &block,
+                    canonical,
+                    &needles,
+                    kind,
+                    config,
+                    Some(&dates),
+                ) {
                     let mut dto = block_to_shallow_dto(&block);
                     dto.page_property = true;
                     let estimated = tine_core::model::block_dto_estimated_bytes(&dto)
@@ -895,9 +958,18 @@ fn collect_reference_occurrences_bounded(
                     if !candidate_pages.admits(page, ordinal.get()) {
                         None
                     } else if construction_closed.get() {
-                        block_has_reference(block, &needles, kind, config).then_some(None)
+                        block_has_reference(block, &needles, kind, config, Some(&dates))
+                            .then_some(None)
                     } else {
-                        block_reference_evidence(block, canonical, &needles, kind, config).map(Some)
+                        block_reference_evidence(
+                            block,
+                            canonical,
+                            &needles,
+                            kind,
+                            config,
+                            Some(&dates),
+                        )
+                        .map(Some)
                     }
                 },
                 &mut |block, ancestors, hit| {
@@ -1372,6 +1444,9 @@ pub(crate) fn page_affects_backlinks(
     let (canonical, names_norm) = invalidation_page_names(real_pages, aliases, journal, target);
     // Invalidation shares the live graph's property-reference policy with reads.
     let needles = tine_core::reference_evidence::ReferenceNeedles::new(&names_norm);
+    // ADR 0089: an edit to a record's date value must invalidate its day's
+    // backlinks too, so the invalidation predicate asks the same rule reads do.
+    let dates = DateNeedles::of(&names_norm, config);
     if doc.pre_block.as_deref().is_some_and(|pre| {
         page_property_block_with_config(
             entry,
@@ -1385,6 +1460,7 @@ pub(crate) fn page_affects_backlinks(
                 &needles,
                 ReferenceKind::Explicit,
                 &config,
+                Some(&dates),
             )
             .is_some()
         })
@@ -1394,8 +1470,15 @@ pub(crate) fn page_affects_backlinks(
     let mut hit = false;
     walk(&doc.roots, &mut |b| {
         if !hit
-            && block_reference_evidence(b, &canonical, &needles, ReferenceKind::Explicit, &config)
-                .is_some()
+            && block_reference_evidence(
+                b,
+                &canonical,
+                &needles,
+                ReferenceKind::Explicit,
+                &config,
+                Some(&dates),
+            )
+            .is_some()
         {
             hit = true;
         }
@@ -1423,8 +1506,15 @@ pub(crate) fn page_affects_unlinked(
             &tine_core::query::atom::ParseConfig::from_config(config),
         )
         .is_some_and(|block| {
-            block_reference_evidence(&block, &canonical, &needles, ReferenceKind::Plain, &config)
-                .is_some()
+            block_reference_evidence(
+                &block,
+                &canonical,
+                &needles,
+                ReferenceKind::Plain,
+                &config,
+                None,
+            )
+            .is_some()
         })
     }) {
         return true;
@@ -1432,8 +1522,15 @@ pub(crate) fn page_affects_unlinked(
     let mut hit = false;
     walk(&doc.roots, &mut |b| {
         if !hit
-            && block_reference_evidence(b, &canonical, &needles, ReferenceKind::Plain, &config)
-                .is_some()
+            && block_reference_evidence(
+                b,
+                &canonical,
+                &needles,
+                ReferenceKind::Plain,
+                &config,
+                None,
+            )
+            .is_some()
         {
             hit = true;
         }
@@ -1497,14 +1594,14 @@ pub(crate) fn changed_page_affects_unlinked(
     }
     let names = reference_invalidation_names(graph, target);
     let needles = tine_core::reference_evidence::ReferenceNeedles::new(&names);
-    if header
-        .is_some_and(|block| block_has_reference(block, &needles, ReferenceKind::Plain, config))
-    {
+    if header.is_some_and(|block| {
+        block_has_reference(block, &needles, ReferenceKind::Plain, config, None)
+    }) {
         return true;
     }
     blocks
         .iter()
-        .any(|block| block_has_reference(block, &needles, ReferenceKind::Plain, config))
+        .any(|block| block_has_reference(block, &needles, ReferenceKind::Plain, config, None))
 }
 
 /// Select once per edited page side, outside the registered-target loop.

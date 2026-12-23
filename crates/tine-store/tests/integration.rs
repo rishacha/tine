@@ -37,6 +37,10 @@ fn isolated_case(name: &str) -> bool {
 #[path = "date_page_link.rs"]
 mod date_page_link;
 
+// ADR 0089's rule: a whole-ISO date value is a reference to its day.
+#[path = "date_value_refs.rs"]
+mod date_value_refs;
+
 #[path = "assumption_ledger.rs"]
 mod assumption_ledger;
 
