@@ -1,5 +1,5 @@
 import { t } from "../i18n";
-import { Show, Switch, Match, useContext, type JSX } from "solid-js";
+import { Show, Switch, Match, createSignal, useContext, type JSX } from "solid-js";
 import { pageByName, blockPageReadOnly, blockExternalId, type OutlineScope, type Node as ReadonlyNode } from "../document";
 import { visibleBody } from "../render/block";
 import { renderedProperties, type Facets } from "../render/facets";
@@ -9,6 +9,7 @@ import { QueryMacro, EmbedMacro } from "./Macro";
 import { timetrackingEnabled, openDatePicker } from "../ui";
 import { ResultWriteTargetContext } from "./queryResultIdentity";
 import { PropertyRows } from "../render/PropertyRows";
+import { PropertyEditor } from "./PropertyEditor";
 import { taskCheckboxState } from "../markers";
 import { flashTaskToggle } from "../justToggled";
 import { markerLabelClickable } from "../editor/repeat";
@@ -137,6 +138,11 @@ function RenderedContent(props: {
   };
 
   const displayProps = () => renderedProperties(node().raw, fmt());
+  // The property editor's row and anchor while it is open. Only a writable block
+  // gets the controls at all (blockPageReadOnly false), so a read-only projection
+  // — an embed, the reference panel, a preview — keeps exactly the markup it had.
+  const writableBlock = () => !blockPageReadOnly(props.id);
+  const [editing, setEditing] = createSignal<{ mode: "key" | "value"; key: string; value: string; x: number; y: number } | null>(null);
   const bgColor = () => {
     return blockBackgroundColor(facets().properties);
   };
@@ -265,7 +271,27 @@ function RenderedContent(props: {
           <CalGlyph /> {facets().deadline}
         </span>
       </Show>
-      <PropertyRows entries={displayProps()} format={fmt()} blockId={props.id} />
+      <PropertyRows
+        entries={displayProps()}
+        format={fmt()}
+        blockId={props.id}
+        onEditKey={writableBlock() ? (key, value, e) => setEditing({ mode: "key", key, value, x: e.clientX, y: e.clientY }) : undefined}
+        onEditValue={writableBlock() ? (key, value, e) => setEditing({ mode: "value", key, value, x: e.clientX, y: e.clientY }) : undefined}
+      />
+      <Show when={editing()}>
+        {(at) => (
+          <PropertyEditor
+            id={props.id}
+            propertyKey={at().key}
+            value={at().value}
+            mode={at().mode}
+            knownKeys={displayProps().map(([key]) => key)}
+            x={at().x}
+            y={at().y}
+            onClose={() => setEditing(null)}
+          />
+        )}
+      </Show>
       </Show>
     </div>
     </Show>

@@ -1,0 +1,285 @@
+// The block's OWN property editor: `tine.view`, the schema, the vocabulary — the
+// properties a block that owns a view keeps for itself. They are render-hidden in the
+// block's presentation on purpose (render_facets.rs: the sheet consumes them as its
+// configuration), so this panel is the one surface that shows and edits them as
+// controls: `tine.view` as a Table/Grid/Board dropdown, every other property as a
+// row, and a row that adds a new one (with suggestions). Writing goes through
+// `setBlockProperty` — guarded, undoable, one unit — and a view switch runs the same
+// steps as `/Board`. The panel renders only while it is open, so the block's rendered
+// presentation is untouched when it is closed.
+import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
+import { msg, render, t } from "../i18n";
+import { parseIsoDateLike } from "../sheet/typed";
+import { blockPageReadOnly, blockProperty, node as docNode, pageByName, setBlockProperty, withUndoUnit } from "../document";
+import { renderedProperties } from "../render/facets";
+import { isRenderHiddenProp, propertyKeyNorm } from "../render/block";
+import { graphMeta } from "../graphSession";
+import { SHEET_VIEWS, fieldTypeLabel, type FieldType, type SheetView } from "../sheet/config";
+import { openDatePicker } from "../ui";
+import { journalTitleForDate } from "../journal";
+import { PageRef } from "../render/inline";
+import { pushToast } from "../toasts";
+import { TINE_PROPERTY_KEYS, viewLabel } from "./PropertyEditor";
+import { TagsEditor } from "./TagsEditor";
+import { blockTagNames } from "../tagIndex";
+import { tagSchemaFields } from "../tagSchema";
+import { tagColorStyle } from "../tagColors";
+import "./propertyEditor.css";
+
+export function BlockProperties(props: { id: string; onClose: () => void }): JSX.Element {
+  const writable = () => !!docNode(props.id) && !blockPageReadOnly(props.id);
+  const fmt = () => (pageByName(docNode(props.id)?.page ?? "")?.format === "org" ? "org" : "md");
+  // `renderedProperties` answers from the parse, so the panel sees every property the
+  // block has — including the `tine.*` keys the rendered presentation hides. Then the
+  // rows are the properties a PERSON authors: a key the renderer hides is machine or
+  // framework metadata (`id`, `collapsed`, the Logseq internals) and the panel is not
+  // where anyone should meet it. The `tine.*` keys this app reads are the exception —
+  // they ARE the block's authored configuration (ADR 0086).
+  // `tags` is not a row here: the tags row below shows the block's tags as the very
+  // chips the editor uses (ADR 0087), so the raw `tags::` line is never the place a
+  // person meets or edits them.
+  const rows = createMemo(() => renderedProperties(docNode(props.id)?.raw ?? "", fmt()).filter(
+    ([key]) => propertyKeyNorm(key) !== "tags" && (!isRenderHiddenProp(key, graphMeta()?.block_hidden_properties ?? [])
+      || TINE_PROPERTY_KEYS.includes(propertyKeyNorm(key)))));
+  const [draftKey, setDraftKey] = createSignal("");
+  const [draftValue, setDraftValue] = createSignal("");
+  /** The tags the block carries now — the chips, and what the editor edits. */
+  const tags = createMemo(() => blockTagNames(props.id));
+  /** What those tags DECLARE (ADR 0087): each tag page's `tine.fields::`, offered here
+   *  and never written. A key the block already has is dropped — the row above is where
+   *  its value lives — and so is a key with no schema behind it yet. */
+  const offered = createMemo(() => {
+    const have = new Set(rows().map(([key]) => propertyKeyNorm(key)));
+    return tagSchemaFields(tags()).filter((field) => !have.has(propertyKeyNorm(field.key)));
+  });
+  /** Offering a field seeds the add row's key: the value is the person's to write, which
+   *  is why this never calls `setBlockProperty`. */
+  const seedField = (key: string): void => { setDraftKey(key); };
+  /** The class's declared type per property key (ADR 0087's schema, read here as the
+   *  block's own fields): the row SHOWS the type, and it is what chooses the row's
+   *  control — a date gets a calendar and a clock, a checkbox gets a checkbox. */
+  const fieldTypes = createMemo(() => new Map(tagSchemaFields(tags()).map((field) => [propertyKeyNorm(field.key), field.type] as const)));
+  const typeOf = (key: string): FieldType | undefined => fieldTypes().get(propertyKeyNorm(key));
+  /** A time row: the class declared it, or the value IS a whole ISO date/time — a block
+   *  needs no schema for its timestamp to get a badge and a calendar-and-clock editor. */
+  const isTime = (key: string, value?: string): boolean => {
+    const type = typeOf(key);
+    return type === "date" || type === "datetime" || (type === undefined && !!value && parseIsoDateLike(value) !== null);
+  };
+  const isCheckbox = (key: string): boolean => typeOf(key) === "checkbox";
+  /** A date value IS a linked reference to its day (Logseq's model, ADR 0088): the row
+   *  renders the app's own `PageRef`, so it carries the reference affordances the panel and
+   *  the sheet give the same value. */
+  const pickTime = (key: string, value: string, e: MouseEvent): void => {
+    if (!writable()) { failed(); return; }
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const declared = typeOf(key);
+    const fieldType = declared === "date" || declared === "datetime"
+      ? declared
+      : (parseIsoDateLike(value)?.time != null ? "datetime" : "date");
+    openDatePicker(
+      props.id,
+      { field: `prop:${key}` as `prop:${string}`, fieldType },
+      rect.left,
+      rect.bottom + 4,
+      () => props.id,
+    );
+  };
+  const [tagsAt, setTagsAt] = createSignal<{ x: number; y: number } | null>(null);
+  let tagRow: HTMLDivElement | undefined;
+  const openTags = (): void => {
+    const rect = tagRow?.getBoundingClientRect();
+    setTagsAt({ x: rect?.left ?? 0, y: (rect?.bottom ?? 0) + 4 });
+  };
+  const failed = () => pushToast(msg("property-editor-could-not-save"), "error");
+  const setView = (view: SheetView): void => {
+    const node = docNode(props.id);
+    if (!node || !writable()) { failed(); return; }
+    withUndoUnit(`sheet:view:${view}`, [node.page], () => {
+      setBlockProperty(props.id, "tine.view", view);
+      if (view === "board" && !blockProperty(props.id, "tine.group-by")) setBlockProperty(props.id, "tine.group-by", "state");
+    });
+  };
+  const write = (key: string, value: string): void => {
+    if (!writable()) { failed(); return; }
+    setBlockProperty(props.id, key, value);
+  };
+  const add = (): void => {
+    const key = draftKey().trim();
+    if (!key) return;
+    write(key, draftValue().trim());
+    setDraftKey("");
+    setDraftValue("");
+  };
+  /** Removing a property is writing it away: `setBlockProperty(id, key, null)` drops
+   *  the line (the same call a rename uses for the old key). */
+  const remove = (key: string): void => {
+    if (!writable()) { failed(); return; }
+    setBlockProperty(props.id, key, null);
+  };
+  const isView = (key: string) => key.trim().toLowerCase() === "tine.view";
+  const currentView = (value: string) => value.trim().toLowerCase();
+  return (
+    <div class="block-properties-panel" role="group" aria-label={t("block-properties-title")}>
+      <div class="block-properties-head">
+        <span class="block-properties-title">{t("block-properties-title")}</span>
+        <button type="button" class="block-properties-close" aria-label={t("block-properties-close")} onClick={props.onClose}>✕</button>
+      </div>
+      {/* Tags first: they are what the block is, and the chips are the trigger for
+          the tags editor (ADR 0087). */}
+      <div class="block-properties-row block-properties-tags">
+        <span class="block-properties-key">{t("tags-editor-label")}</span>
+        <div class="block-properties-tag-chips" ref={tagRow} onClick={openTags}>
+          <Show when={tags().length > 0} fallback={<span class="block-properties-tag-none">{t("tags-editor-none")}</span>}>
+            <For each={tags()}>
+              {(tag) => (
+                <span class="tags-editor-chip" style={tagColorStyle(tag)}>
+                  <span class="tags-editor-chip-text">{tag}</span>
+                </span>
+              )}
+            </For>
+          </Show>
+        </div>
+        <Show when={writable()}>
+          <button
+            type="button"
+            class="block-properties-tags-add"
+            aria-label={t("tags-editor-search")}
+            onClick={openTags}
+          >+</button>
+        </Show>
+      </div>
+      <For each={rows()}>
+        {([key, value]) => (
+          <div class="block-properties-row">
+            <span class="block-properties-key">
+              {key}
+              <Show when={typeOf(key)}>{(type) => <span class="block-properties-type">{render(fieldTypeLabel(type()))}</span>}</Show>
+            </span>
+            <Show
+              when={isView(key)}
+              fallback={
+                <Show
+                  when={isTime(key, value)}
+                  fallback={
+                    <Show
+                      when={isCheckbox(key)}
+                      fallback={
+                        <input
+                          class="property-editor-input block-properties-input"
+                          value={value}
+                          aria-label={key}
+                          onChange={(e) => write(key, e.currentTarget.value)}
+                        />
+                      }
+                    >
+                      {/* A declared checkbox is a checkbox, not the word "true" in a text box. */}
+                      <input
+                        class="block-properties-checkbox"
+                        type="checkbox"
+                        aria-label={key}
+                        checked={value.trim().toLowerCase() === "true"}
+                        onChange={(e) => write(key, e.currentTarget.checked ? "true" : "false")}
+                      />
+                    </Show>
+                  }
+                >
+                  {/* A date/datetime value NAMES a day: the badge IS a page reference to it
+                      (the app's own `PageRef`: link colour, hover peek, modifiers), and the
+                      pencil opens the calendar-and-clock picker beside it. */}
+                  <span class="block-properties-time">
+                    <Show
+                      when={journalTitleForDate(value)}
+                      fallback={<span class="date-chip block-properties-time-value">{value}</span>}
+                    >
+                      {(day) => (
+                        <span class="date-chip block-properties-time-value">
+                          <PageRef name={day()} alias={value} blockId={props.id} />
+                        </span>
+                      )}
+                    </Show>
+                    <button
+                      type="button"
+                      class="block-properties-edit-time"
+                      aria-label={t("property-editor-value")}
+                      onClick={(e) => pickTime(key, value, e)}
+                    >✎</button>
+                  </span>
+                </Show>
+              }
+            >
+              <select
+                class="property-editor-input block-properties-select"
+                aria-label={t("property-editor-choose-view")}
+                value={currentView(value)}
+                onChange={(e) => setView(e.currentTarget.value as SheetView)}
+              >
+                <For each={SHEET_VIEWS}>{(view) => <option value={view}>{viewLabel(view)}</option>}</For>
+              </select>
+            </Show>
+            <button
+              type="button"
+              class="block-properties-remove"
+              aria-label={`${t("block-properties-remove")}: ${key}`}
+              onClick={() => remove(key)}
+            >✕</button>
+          </div>
+        )}
+      </For>
+      {/* What the block's tags declare: the class's columns, offered for this record
+          (ADR 0087). Clicking one fills the add row's key; nothing is written until the
+          person supplies a value and confirms. */}
+      <Show when={offered().length > 0}>
+        <div class="block-properties-row block-properties-offered">
+          <span class="block-properties-key">{t("block-properties-from-tags")}</span>
+          <div class="block-properties-offered-chips">
+            <For each={offered()}>
+              {(field) => (
+                <button
+                  type="button"
+                  class="block-properties-offered-chip"
+                  title={t("block-properties-add-tag-field", { field: field.key, tag: field.tag })}
+                  onClick={() => seedField(field.key)}
+                >{field.key}<span class="block-properties-offered-tag">{` #${field.tag} · ${render(fieldTypeLabel(field.type))}`}</span></button>
+              )}
+            </For>
+          </div>
+          <span />
+        </div>
+      </Show>
+      <div class="block-properties-row block-properties-add">
+        <input
+          class="property-editor-input"
+          list="block-property-keys"
+          placeholder={t("property-editor-key")}
+          aria-label={t("property-editor-key")}
+          value={draftKey()}
+          onInput={(e) => setDraftKey(e.currentTarget.value)}
+        />
+        <datalist id="block-property-keys">
+          <For each={TINE_PROPERTY_KEYS}>{(key) => <option value={key} />}</For>
+        </datalist>
+        <input
+          class="property-editor-input"
+          placeholder={t("property-editor-value")}
+          aria-label={t("property-editor-value")}
+          value={draftValue()}
+          onInput={(e) => setDraftValue(e.currentTarget.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
+        />
+        <button type="button" class="block-properties-add-button" aria-label={t("property-editor-value")} onClick={add}>+</button>
+      </div>
+      <Show when={tagsAt()} keyed>
+        {(at) => (
+          <TagsEditor
+            id={props.id}
+            x={at.x}
+            y={at.y}
+            tags={tags}
+            onClose={() => setTagsAt(null)}
+          />
+        )}
+      </Show>
+    </div>
+  );
+}

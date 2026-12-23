@@ -30,6 +30,7 @@ import { EmojiText } from "./emoji";
 import { renderRawHtml, renderSanitizedHtml } from "./rawHtml";
 export { renderRawHtml, renderSanitizedHtml } from "./rawHtml";
 import { linkPageKind, resolvedTarget } from "../pageIndex";
+import { tagColorStyle } from "../tagColors";
 import { pageIdentityKey } from "../pageIdentity";
 import { pageIcon } from "../pageIconBatch";
 import { PageIcon } from "../components/PageIcon";
@@ -412,6 +413,10 @@ export function PageRef(props: { name: string; alias?: JSX.Element; tag?: boolea
         data-ref={pageIdentityKey(props.name)}
         data-missing-page={missing() ? "" : undefined}
         {...(props.spanAttrs ?? {})}
+        // A tag wears its own page's colour (ADR 0087). Applied *after* the span
+        // attributes so a span-mode render cannot drop it, and only for tags: a
+        // `[[page]]` link keeps the link colour.
+        style={props.tag ? tagColorStyle(props.name) : undefined}
         // Suppress the browser defaults the destinations replace: shift-range
         // selection (GH #42) and middle-button autoscroll / PRIMARY paste (GH #207).
         onMouseDown={internalLinkMouseDown}

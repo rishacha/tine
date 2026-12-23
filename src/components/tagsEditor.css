@@ -1,0 +1,99 @@
+/* The tag sub-editor (src/components/TagsEditor.tsx): a transient layer, so its
+   look is deliberately the same chip a tags row displays, plus one input. */
+.tags-editor {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  width: 304px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-elevated, var(--bg-primary));
+  box-shadow: 0 6px 20px rgb(0 0 0 / 22%);
+}
+
+.tags-editor-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 132px;
+  overflow-y: auto;
+}
+
+.tags-editor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px 1px 6px;
+  border-radius: 10px;
+  /* The chip wears the tag's colour: the tag page's `color::` when it has one
+     (tagColors.ts sets --tine-tag-color on this element), else the theme's tag
+     colour — the same variable the inline `.tag` and `.sheet-tag-chip` read, so a
+     tag can never show two colours. */
+  background: color-mix(in srgb, var(--tine-tag-color, var(--tag-color)) 14%, transparent);
+  color: var(--tine-tag-color, var(--tag-color));
+  font-size: 12px;
+}
+
+.tags-editor-chip-remove {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.tags-editor-chip-remove:hover {
+  background: rgb(127 127 127 / 24%);
+  color: var(--text-primary);
+}
+
+.tags-editor-none {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.tags-editor-input {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+}
+
+.tags-editor-list {
+  max-height: 176px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.tags-editor-row {
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.tags-editor-row.active {
+  background: var(--selection-bg, rgb(127 127 127 / 20%));
+}
+
+/* A suggestion is a tag, so it wears the tag's colour too. */
+.tags-editor-row > span {
+  color: var(--tine-tag-color, var(--tag-color));
+}

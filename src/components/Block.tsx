@@ -136,7 +136,7 @@ import {
 } from "../editor/caretRows";
 import { revealCaretColumn, revealCaretSettled } from "../editor/caretReveal";
 import { selectionToolbarPlacement } from "./block/selectionToolbarPlacement";
-import { splitProps, BUILTIN_HIDE, SHEET_CELL_HIDE, HIDE_ALL, isEditorEmpty, caretOnPropertyLine, isPropertiesOnly, multilineExitTrim } from "../editor/properties";
+import { splitProps, SHEET_CELL_HIDE, HIDE_ALL, isEditorEmpty, caretOnPropertyLine, isPropertiesOnly, multilineExitTrim } from "../editor/properties";
 import { propertyEditorSession } from "../editor/propertySession";
 import { blockNodeBinding } from "../editor/nodeBinding";
 import { editorCommitRecovery } from "../editor/commitRecovery";
@@ -163,6 +163,10 @@ import { cellBlockId, cellOwner, cellSurfaceKey, selectCellAfterEdit, moveCellAf
 import { forbidsEditEntry } from "../editor/editTargets";
 import { SheetGrid } from "./SheetGrid";
 import { SheetTable } from "./SheetTable";
+import { blockPropertiesChrome } from "./BlockPropertiesChrome";
+import { editorIsUniline as bufferIsUniline } from "./blockEditorText";
+import { type AcItem } from "./blockAcItem";
+import { SHEET_CELL_BLOCKED_EDITOR_COMMANDS } from "./sheetCellCommands";
 import { SheetBoard } from "./SheetBoard";
 import { blockDtoExternalId } from "../blockIdentity";
 import { SheetContainer } from "./SheetContainer";
@@ -315,15 +319,14 @@ export function Block(props: { id: string; hideRefCount?: boolean; forceExpanded
   // (taller) heading line box and the bullet stays centered on it. Shared with
   // `Rendered`, so the `depthOf` parent walk happens once per block, not twice.
   const headingLevel = createMemo(() => effectiveHeadingLevel(blockFacets(), depthOf(props.id)));
-  // Editor-only derivations, read solely while THIS block is being edited: lazy,
-  // so a page load never runs `splitProps` over every block's raw text.
-  const editorVisibleValue = () => {
+  // The bullet's heading line-box rule below asks whether this block's editor value is
+  // one line. The derivation itself is `blockEditorText` — a plain function of
+  // `(raw, format)` — and the node can be momentarily absent while a root split
+  // re-points this block, in which case nothing visible is multi-line.
+  const editorIsUniline = () => {
     const n = node();
-    if (!n) return "";
-    const format = pageByName(n.page)?.format === "org" ? "org" : "md";
-    return splitProps(n.raw, BUILTIN_HIDE, format).visible;
+    return !n || bufferIsUniline(n.raw, fmt());
   };
-  const editorIsUniline = () => !editorVisibleValue().includes("\n");
   // Block-level "linked references" panel toggled by the reference-count badge.
   const [showRefs, setShowRefs] = createSignal(false);
   createEffect(() => {
@@ -337,6 +340,17 @@ export function Block(props: { id: string; hideRefCount?: boolean; forceExpanded
   // An org page Tine can't round-trip is shown but NOT editable (Tine must never
   // rewrite it). Clicking a block doesn't enter the editor on such a page.
   const readOnly = () => blockPageReadOnly(props.id);
+  /** A block with properties has a property editor, whatever it renders: the panel is
+   *  not a view's accessory. It reads the block's own list (`blockFacets`), so a block
+   *  whose view was just removed keeps its editor instead of falling back to raw text. */
+  const hasProperties = () => blockFacets().properties.length > 0;
+  // The block's property chrome: the trigger on this block's line and the panel it
+  // opens. Its state and its rules live in BlockPropertiesChrome — one responsibility,
+  // one module (this file is an oversized production file the size ratchet forbids
+  // growing).
+  const chrome = blockPropertiesChrome(props.id, { editing, hasProperties, readOnly });
+  // (The panel's open/pin rules and the hover-revealed trigger live in
+  // BlockPropertiesChrome, with the rest of the chrome's state.)
   // D-20261030-EMB (0.8): a whole-block `{{embed ((uuid))}}` host shows no
   // controls of its own; the source root's row is its one bullet, standing at
   // the host's position (`rowHost`). Page embeds and hosts with text keep theirs.
@@ -449,6 +463,8 @@ export function Block(props: { id: string; hideRefCount?: boolean; forceExpanded
         <div
           class="block-content-wrapper"
           classList={{ "read-only": readOnly() }}
+          onMouseEnter={chrome.enter}
+          onMouseLeave={chrome.leave}
           onMouseDown={(e) => {
             // Mousedown anywhere in the row (not on a link/chip) arms the same
             // click-or-drag gesture as block content, with an end-of-block caret
@@ -479,12 +495,15 @@ export function Block(props: { id: string; hideRefCount?: boolean; forceExpanded
                       <AuthorChip author={author()} menuOf={props.id} />
                     </Show>
                     <BlockRefCountBadge id={props.id} hidden={props.hideRefCount} open={showRefs()} toggle={() => setShowRefs((v) => !v)} />
+                    {/* The property trigger shares this float zone, so it sits on the
+                        block's own line: see BlockPropertiesChrome. */}
+                    {chrome.trigger()}
                   </>}
                 />}
               </QuoteHighlightProvider>
             }
           >
-            <div class="authored-editor"><Show when={showsAuthor() && !bulletless()}><AuthorChip author={author()} menuOf={props.id} /></Show><Editor id={props.id} propertySession={propertySession} collapsed={collapsed} /></div>
+            <div class="authored-editor"><Show when={showsAuthor() && !bulletless()}><AuthorChip author={author()} menuOf={props.id} /></Show><Editor id={props.id} propertySession={propertySession} collapsed={collapsed} manageProperties={chrome.open() && hasProperties()} /></div>
           </Show>
         </div>
         <MarginMarker parentId={props.id} comments={marginComments()} />
@@ -497,6 +516,7 @@ export function Block(props: { id: string; hideRefCount?: boolean; forceExpanded
         </div>
       </Show>
 
+      {chrome.panel()}
       <Show when={(bulletless() || props.forceExpanded || !collapsed()) && (hasChildren() || sheet().view === "grid" || sheet().view === "table" || sheet().view === "board")}>
         <Switch>
           <Match when={sheet().view === "grid"}>
@@ -530,38 +550,6 @@ export function Block(props: { id: string; hideRefCount?: boolean; forceExpanded
   );
 }
 
-const SHEET_CELL_BLOCKED_EDITOR_COMMANDS = new Set([
-  // A cell is not an outline parent; the grid also owns mod+r (fill right).
-  "editor/comment",
-  "editor/indent",
-  "editor/outdent",
-  "editor/move-block-up",
-  "editor/move-block-down",
-  "editor/select-block-up",
-  "editor/select-block-down",
-  // The grid owns mod+a (whole-grid selection) — a cell editor must not
-  // escalate into outline block selection.
-  "editor/select-all",
-]);
-
-interface AcItem {
-  label: string;
-  /** Secondary, dimmer line (e.g. the page a block-ref candidate lives on). */
-  sub?: string;
-  insert?: string;
-  caret?: number;
-  action?: import("../editor/autocomplete").CommandAction;
-  taskMarker?: string;
-  plugin?: { pluginId: string; contributionId: string; insertText?: string };
-  templateNodes?: import("../types").BlockDto[];
-  /** A `((block reference))` candidate. `uuid` finds the target; `externalId` is persisted. */
-  blockRef?: { uuid: string; externalId: string; page: string; kind: import("../types").PageKind };
-  /** Canonical property-name candidate, or a newly folded typed key. */
-  propertyName?: string;
-  /** Existing or newly typed value for the active canonical property. */
-  propertyValue?: string;
-}
-
 // and DTO→outline conversion for insertion.
 // One recorder app-wide: the starting editor's token outlives that editor, so Stop anywhere still stores it.
 let mobileRecordingEditorToken: AssetEditorToken | null = null;
@@ -591,7 +579,7 @@ async function getTemplates(): Promise<import("../types").TemplateDto[]> {
 // Block editor for `props.id`. Inside quick capture, CaptureCtx repurposes
 // Enter/Escape when autocomplete is closed to commit or dismiss the capture.
 
-export function Editor(props: { id: string; propertySession?: ReturnType<typeof propertyEditorSession>; collapsed?: () => boolean }): JSX.Element {
+export function Editor(props: { id: string; propertySession?: ReturnType<typeof propertyEditorSession>; collapsed?: () => boolean; manageProperties?: boolean }): JSX.Element {
   const propertySession = props.propertySession ?? propertyEditorSession();
   propertySession.begin();
   // Non-null only inside the quick-capture window (see CaptureCtx).
@@ -657,7 +645,23 @@ export function Editor(props: { id: string; propertySession?: ReturnType<typeof 
   };
   const commentHide = commentEditorHide(node(), propertySession.facets(node().raw, pageFmt()).properties, pageFmt(), docNode);
   const isAnnot = () => annotationInfo(propertySession.facets(node().raw, pageFmt()).properties) !== null;
-  const hideFn = () => (isAnnot() ? HIDE_ALL : sheetCell ? SHEET_CELL_HIDE : commentHide);
+  const hideFn = () =>
+    isAnnot() ? HIDE_ALL
+      // A block whose property PANEL is managing its properties edits its body alone:
+      // the panel holds the whole list, so the buffer hides all of them (the same
+      // "every property" policy an annotation block uses) — this is what keeps a block
+      // whose `tine.view` was just removed from dumping its schema back as text.
+      // A sheet CELL keeps hiding the built-ins plus every `tine.*` key, and an
+      // ordinary block keeps editing its properties inline. Hidden values stay
+      // authored data: the session rejoins them on commit, and `isEditorEmpty` counts
+      // them as data (properties.ts).
+      : sheetCell ? SHEET_CELL_HIDE
+      // The page's OWN property block is the exception: its `alias::`/`title::` lines
+      // are the page preamble, so they stay in the buffer whatever the panel is doing.
+      // Hiding them made the first block of a page lose its preamble text while the
+      // panel was open (Block.pagePropertyEnter.test.tsx, GH #138).
+      : props.manageProperties && !isFirstPagePropertiesBlock(node().raw) ? HIDE_ALL
+      : commentHide;
   const editorParts = createMemo(() => propertySession.split(node().raw, hideFn(), pageFmt()));
   const editorValue = () => editorParts().visible;
   // GH #357: while the buffer IS one whole-block code fence the editor presents

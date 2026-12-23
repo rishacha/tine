@@ -1,0 +1,288 @@
+/* The property editor (src/components/PropertyEditor.tsx): one row of a block's
+   own properties, opened from the property row itself. */
+.property-editor {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  width: 304px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-elevated, var(--bg-primary));
+  box-shadow: 0 6px 20px rgb(0 0 0 / 22%);
+}
+
+.property-editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.property-editor-label {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.property-editor-input {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+}
+
+.property-editor-suggestions {
+  max-height: 150px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.property-editor-suggestion {
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.property-editor-suggestion.active {
+  background: var(--selection-bg, rgb(127 127 127 / 20%));
+  color: var(--text-primary);
+}
+
+.property-editor-views {
+  display: flex;
+  gap: 4px;
+}
+
+.property-editor-view {
+  flex: 1;
+  padding: 4px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.property-editor-view.active {
+  border-color: var(--accent-color, currentcolor);
+  background: var(--selection-bg, rgb(127 127 127 / 20%));
+}
+
+/* A property row you can click into: the affordance is the cursor plus a hover
+   wash, so read-only projections keep their exact look. */
+.prop-editable {
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.prop-editable:hover {
+  background: rgb(127 127 127 / 14%);
+}
+
+/* The block's own property panel (src/components/BlockProperties.tsx): the one
+   surface that shows the `tine.*` properties a block consumes as its configuration. */
+/* The property editor's trigger: a right float on the block's own line, beside the
+   author chip and the reference badge, so it costs no vertical space. */
+.block-properties-toggle {
+  float: right;
+  margin-left: 4px;
+  padding: 0 5px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.block-properties-toggle:hover {
+  color: var(--text-primary);
+}
+
+.block-properties-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0;
+  padding: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-elevated, var(--bg-primary));
+}
+
+.block-properties-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.block-properties-title {
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.block-properties-close {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+}
+
+.block-properties-row {
+  display: grid;
+  grid-template-columns: minmax(96px, max-content) 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.block-properties-select {
+  padding: 3px 6px;
+}
+
+.block-properties-remove {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.block-properties-remove:hover {
+  color: var(--text-primary);
+}
+
+.block-properties-key {
+  color: var(--text-secondary);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.block-properties-add {
+  grid-template-columns: minmax(96px, max-content) 1fr auto;
+}
+
+.block-properties-add-button,
+.block-properties-tags-add {
+  padding: 2px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+/* The block's tags, as the very chips the tags editor shows (ADR 0087): the panel
+   is where a person meets their tags, so they appear coloured instead of as the
+   raw `tags::` line they used to be edited through. The chips are the trigger for
+   the editor, so a tag is one click from its colour. */
+.block-properties-tags {
+  align-items: start;
+}
+
+.block-properties-tag-chips {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.block-properties-tag-none {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* What the block's tags declare (ADR 0087/0088): the class's columns, offered for this
+   record — each with its declared type, so the model reads as typed. Clicking one fills
+   the add row's key; nothing is written until the person supplies a value. */
+.block-properties-offered {
+  align-items: start;
+}
+
+.block-properties-type {
+  margin-left: 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* A typed value gets its own control: a time is a chip that links to its day plus a
+   pencil that opens the picker, a checkbox is a checkbox. */
+.block-properties-time {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.block-properties-time-link {
+  cursor: pointer;
+}
+
+.block-properties-edit-time {
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.block-properties-edit-time:hover {
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+.block-properties-checkbox {
+  justify-self: start;
+  width: auto;
+  margin: 0;
+}
+
+.block-properties-offered-chips {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.block-properties-offered-chip {
+  padding: 1px 6px;
+  border: 1px dashed var(--border-color);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.block-properties-offered-chip:hover {
+  border-style: solid;
+  background: var(--selection-bg, rgb(127 127 127 / 14%));
+}
+
+.block-properties-offered-tag {
+  color: var(--text-muted);
+}
