@@ -164,6 +164,7 @@ import { forbidsEditEntry } from "../editor/editTargets";
 import { SheetGrid } from "./SheetGrid";
 import { SheetTable } from "./SheetTable";
 import { blockPropertiesChrome } from "./BlockPropertiesChrome";
+import { ownsViewConfig } from "./BlockProperties";
 import { editorIsUniline as bufferIsUniline } from "./blockEditorText";
 import { type AcItem } from "./blockAcItem";
 import { SHEET_CELL_BLOCKED_EDITOR_COMMANDS } from "./sheetCellCommands";
@@ -348,7 +349,7 @@ export function Block(props: { id: string; hideRefCount?: boolean; forceExpanded
   // opens. Its state and its rules live in BlockPropertiesChrome — one responsibility,
   // one module (this file is an oversized production file the size ratchet forbids
   // growing).
-  const chrome = blockPropertiesChrome(props.id, { editing, hasProperties, readOnly });
+  const chrome = blockPropertiesChrome(props.id, { editing, hasProperties, readOnly, facets: blockFacets });
   // (The panel's open/pin rules and the hover-revealed trigger live in
   // BlockPropertiesChrome, with the rest of the chrome's state.)
   // D-20261030-EMB (0.8): a whole-block `{{embed ((uuid))}}` host shows no
@@ -503,7 +504,7 @@ export function Block(props: { id: string; hideRefCount?: boolean; forceExpanded
               </QuoteHighlightProvider>
             }
           >
-            <div class="authored-editor"><Show when={showsAuthor() && !bulletless()}><AuthorChip author={author()} menuOf={props.id} /></Show><Editor id={props.id} propertySession={propertySession} collapsed={collapsed} manageProperties={chrome.open() && hasProperties()} /></div>
+            <div class="authored-editor"><Show when={showsAuthor() && !bulletless()}><AuthorChip author={author()} menuOf={props.id} /></Show><Editor id={props.id} propertySession={propertySession} collapsed={collapsed} manageProperties={chrome.open() && ownsViewConfig(blockFacets().properties)} /></div>
           </Show>
         </div>
         <MarginMarker parentId={props.id} comments={marginComments()} />
@@ -647,14 +648,14 @@ export function Editor(props: { id: string; propertySession?: ReturnType<typeof 
   const isAnnot = () => annotationInfo(propertySession.facets(node().raw, pageFmt()).properties) !== null;
   const hideFn = () =>
     isAnnot() ? HIDE_ALL
-      // A block whose property PANEL is managing its properties edits its body alone:
-      // the panel holds the whole list, so the buffer hides all of them (the same
-      // "every property" policy an annotation block uses) — this is what keeps a block
-      // whose `tine.view` was just removed from dumping its schema back as text.
-      // A sheet CELL keeps hiding the built-ins plus every `tine.*` key, and an
-      // ordinary block keeps editing its properties inline. Hidden values stay
-      // authored data: the session rejoins them on commit, and `isEditorEmpty` counts
-      // them as data (properties.ts).
+      // A block whose VIEW CONFIG the panel is managing (a `tine.view`/`tine.fields`/…
+      // block) edits its body alone: the panel holds the whole property list, so the
+      // buffer hides all of it (the same "every property" policy an annotation block
+      // uses) — this is what keeps a block whose `tine.view` was just removed from
+      // dumping its schema back as text. An ORDINARY block keeps editing its own
+      // properties inline; a sheet CELL keeps hiding the built-ins plus every `tine.*`
+      // key. Hidden values stay authored data: the session rejoins them on commit, and
+      // `isEditorEmpty` counts them as data (properties.ts).
       : sheetCell ? SHEET_CELL_HIDE
       // The page's OWN property block is the exception: its `alias::`/`title::` lines
       // are the page preamble, so they stay in the buffer whatever the panel is doing.

@@ -32,6 +32,10 @@ export function blockPropertiesChrome(
     editing: () => boolean;
     /** The block carries properties the panel would show. */
     hasProperties: () => boolean;
+    /** The block's own cached facets (Block's `blockFacets`): the panel derives its rows
+     *  and tags from them, so it adds no parse of its own and can render before the wasm
+     *  parser is ready. */
+    facets: () => import("../render/facets").Facets;
     /** The page cannot be written: no property chrome at all. */
     readOnly: () => boolean;
   },
@@ -68,7 +72,7 @@ export function blockPropertiesChrome(
     panel: () => (
       <Show when={available()}>
         <Show when={open()}>
-          <BlockProperties id={id} onClose={() => setChoice(false)} />
+          <BlockProperties id={id} facets={opts.facets} onClose={() => setChoice(false)} />
         </Show>
       </Show>
     ),

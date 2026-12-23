@@ -10,9 +10,9 @@
 import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
 import { msg, render, t } from "../i18n";
 import { parseIsoDateLike } from "../sheet/typed";
-import { blockPageReadOnly, blockProperty, node as docNode, pageByName, setBlockProperty, withUndoUnit } from "../document";
-import { renderedProperties } from "../render/facets";
+import { blockPageReadOnly, blockProperty, node as docNode, setBlockProperty, withUndoUnit } from "../document";
 import { isRenderHiddenProp, propertyKeyNorm } from "../render/block";
+import type { Facets } from "../render/facets";
 import { graphMeta } from "../graphSession";
 import { SHEET_VIEWS, fieldTypeLabel, type FieldType, type SheetView } from "../sheet/config";
 import { openDatePicker } from "../ui";
@@ -21,30 +21,41 @@ import { PageRef } from "../render/inline";
 import { pushToast } from "../toasts";
 import { TINE_PROPERTY_KEYS, viewLabel } from "./PropertyEditor";
 import { TagsEditor } from "./TagsEditor";
-import { blockTagNames } from "../tagIndex";
+import { blockTagNamesFrom } from "../tagIndex";
 import { tagSchemaFields } from "../tagSchema";
 import { tagColorStyle } from "../tagColors";
 import "./propertyEditor.css";
 
-export function BlockProperties(props: { id: string; onClose: () => void }): JSX.Element {
+/** Whether a block OWNS view configuration — a `tine.view`/`tine.fields`/`tine.vocabulary`
+ *  and friends (the render-hidden keys the panel edits as controls, `TINE_PROPERTY_KEYS`).
+ *  Such a block's whole property list moves to the panel while it is open, so its text
+ *  buffer stays body-only (Block.tsx's `manageProperties`); an ordinary block keeps editing
+ *  its own properties inline, and a comment block keeps its `tine.quote-*` rows editable. */
+export function ownsViewConfig(properties: readonly (readonly [string, string])[]): boolean {
+  return properties.some(([key]) => TINE_PROPERTY_KEYS.includes(propertyKeyNorm(key)));
+}
+
+export function BlockProperties(props: { id: string; facets: () => Facets; onClose: () => void }): JSX.Element {
   const writable = () => !!docNode(props.id) && !blockPageReadOnly(props.id);
-  const fmt = () => (pageByName(docNode(props.id)?.page ?? "")?.format === "org" ? "org" : "md");
-  // `renderedProperties` answers from the parse, so the panel sees every property the
-  // block has — including the `tine.*` keys the rendered presentation hides. Then the
-  // rows are the properties a PERSON authors: a key the renderer hides is machine or
+  // The block's own cached facets (Block's `blockFacets`: seeded for a loaded block, and
+  // the live edit session's own parse while it is edited) — so the panel derives its rows
+  // and tags from the block's ONE parse, adds no parse of its own per keystroke, and can
+  // render before the wasm parser is ready on a cold capture.
+  const facets = createMemo(() => props.facets());
+  // The rows are the properties a PERSON authors: a key the renderer hides is machine or
   // framework metadata (`id`, `collapsed`, the Logseq internals) and the panel is not
   // where anyone should meet it. The `tine.*` keys this app reads are the exception —
   // they ARE the block's authored configuration (ADR 0086).
   // `tags` is not a row here: the tags row below shows the block's tags as the very
   // chips the editor uses (ADR 0087), so the raw `tags::` line is never the place a
   // person meets or edits them.
-  const rows = createMemo(() => renderedProperties(docNode(props.id)?.raw ?? "", fmt()).filter(
+  const rows = createMemo(() => facets().properties.filter(
     ([key]) => propertyKeyNorm(key) !== "tags" && (!isRenderHiddenProp(key, graphMeta()?.block_hidden_properties ?? [])
       || TINE_PROPERTY_KEYS.includes(propertyKeyNorm(key)))));
   const [draftKey, setDraftKey] = createSignal("");
   const [draftValue, setDraftValue] = createSignal("");
   /** The tags the block carries now — the chips, and what the editor edits. */
-  const tags = createMemo(() => blockTagNames(props.id));
+  const tags = createMemo(() => blockTagNamesFrom(facets().tags, props.id));
   /** What those tags DECLARE (ADR 0087): each tag page's `tine.fields::`, offered here
    *  and never written. A key the block already has is dropped — the row above is where
    *  its value lives — and so is a key with no schema behind it yet. */

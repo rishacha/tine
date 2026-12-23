@@ -61,6 +61,13 @@ export function pageTagNames(page: string | undefined): string[] {
 export function blockTagNames(id: string): string[] {
   const block = node(id);
   if (!block) return [];
+  return blockTagNamesFrom(facetsOf(block.raw, formatForBlock(id)).tags, id);
+}
+
+/** The same list, given the block's inline tags a caller ALREADY holds (the block's
+ *  own cached facets) — so the property panel, which sits beside a live editor, adds
+ *  no parse of its own while a block is typed in. */
+export function blockTagNamesFrom(facetsTags: readonly string[], id: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   const push = (tag: string): void => {
@@ -70,7 +77,7 @@ export function blockTagNames(id: string): string[] {
       out.push(name);
     }
   };
-  for (const tag of facetsOf(block.raw, formatForBlock(id)).tags) push(tag);
+  for (const tag of facetsTags) push(tag);
   for (const value of (blockProperty(id, "tags") ?? "").split(",")) push(value);
   return out;
 }
