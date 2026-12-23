@@ -2,6 +2,7 @@
 // outside Tauri (browser dev / Playwright screenshots). Mirrors the real
 // backend's shape so the UI behaves identically.
 import { bigPageBlocks, embedScrollBlocks, manyRefsPages } from "./mockScrollFixtures";
+import { lifeosDemoPages } from "./mockLifeosDemo";
 import { linkable_property_names } from "./render/wasm/lsdoc_wasm.js";
 import type { GraphVerificationReport } from "./graphVerification";
 import type { Backend, GpuEnv, DebugInfo, DiagnosticFrontendKind, DiagnosticReport, InstalledPluginRecord, PluginRegistryCacheEnvelope } from "./backend";
@@ -24,6 +25,7 @@ import { matcherMatches, matchHighlights, parseSearchQuery, simpleTerm } from ".
 import { blockPickerLeg, mergeBlockPickerLegs } from "./editor/blockPickerMatch";
 import { searchFold } from "./editor/searchFold";
 import { parseJournalWith } from "./journal";
+import { propertyLines, propertyNamesDay } from "./mockRawProps";
 import { mockJournalFiles } from "./mockJournalFiles";
 import { marginRegressionPages } from "./mockMarginPages";
 import { mockAliases } from "./mockAliases";
@@ -79,15 +81,6 @@ export function tagsOf(raw: string): string[] {
   }
   return out;
 }
-function propertyLines(raw: string): [string, string][] {
-  const out: [string, string][] = [];
-  for (const line of raw.split("\n")) {
-    const m = /^([A-Za-z0-9_./-]+):: ?(.*)$/.exec(line.trim());
-    if (m) out.push([m[1], m[2].trim()]);
-  }
-  return out;
-}
-
 function mockReferencedPageNames(pages: PageDto[]): string[] {
   const seen = new Map<string, string>();
   const add = (name: string) => {
@@ -392,6 +385,13 @@ const NAMED: PageDto[] = [
     pre_block: "icon:: 🏁",
     blocks: [b("Race notes")],
   },
+  // The LifeOS demo fixture (vocabulary, typed table, other domains — see
+  // mockLifeosDemo). The PageDto objects are built HERE, because I-12 keeps page
+  // construction in the allowed builders.
+  ...lifeosDemoPages(b).map((p) => ({
+    name: p.name, kind: "page" as const, title: p.name, pre_block: p.preBlock, blocks: p.blocks,
+  })),
+
 ];
 
 if (typeof location !== "undefined" && /[?&]big\b/.test(location.search)) {
@@ -922,7 +922,12 @@ export function mockBackend(extraPages: PageDto[] = conflictDemoBodies().map((bl
       const latency = typeof location === "undefined" ? 0 : Number(new URLSearchParams(location.search).get("refslatency")) || 0;
       if (latency) await new Promise((resolve) => setTimeout(resolve, latency));
       const n = name.toLowerCase();
-      return collect((b) => pageRefs(b.raw).some((r) => r.toLowerCase() === n), name);
+      // A date-valued property is a reference to its day (ADR 0089), exactly like a
+      // `[[link]]` is — so the day lists the record while the record keeps its home.
+      return collect(
+        (b) => pageRefs(b.raw).some((r) => r.toLowerCase() === n) || propertyNamesDay(b.raw, name),
+        name,
+      );
     },
     async getBacklinkFilterContext(name: string, targets: BacklinkFilterTarget[]): Promise<BacklinkFilterContext> {
       const excluded = name.trim().toLowerCase();

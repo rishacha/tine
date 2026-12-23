@@ -77,6 +77,17 @@ describe("mock backend", () => {
     expect(groups.some((g) => g.page === "Jun 14th, 2026")).toBe(true);
   });
 
+  it("a date-valued property puts a record on its day's references (ADR 0089)", async () => {
+    const b = mockBackend();
+    // The Train ticket lives on `LifeOS Demo` (a domain page §2.4 does not re-home) and
+    // its `at::` names 2026-12-14, so the day lists it — the record is in both places.
+    const groups = await b.getBacklinks("Dec 14th, 2026");
+    expect(groups.some((g) => g.page === "LifeOS Demo")).toBe(true);
+    expect(groups.flatMap((g) => g.blocks.map((bl) => bl.raw)).some((r) => r.startsWith("Train ticket"))).toBe(true);
+    // The value shape is the only key: the same page's other properties name no day.
+    expect(await b.getBacklinks("Dec 13th, 2026")).toEqual([]);
+  });
+
   it("query (tag name) matches hashtag references", async () => {
     const b = mockBackend();
     const groups = await b.runQuery('(tag "sheets")');
