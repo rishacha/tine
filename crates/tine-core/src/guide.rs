@@ -100,6 +100,13 @@ pub const GUIDE_TEMPLATES: &[GuideTemplate] = &[
         title: "Feature showcase",
         markdown: include_str!("templates/showcase.md"),
     },
+    // The showcase renders every feature read-only; the playground is the same
+    // material minus the read-only part — tables, vocabulary references, formula
+    // columns, boards and queries the reader is meant to edit (`Feature playground`).
+    GuideTemplate {
+        title: "Feature playground",
+        markdown: include_str!("templates/playground.md"),
+    },
     GuideTemplate {
         title: "Project/Roadmap",
         markdown: include_str!("templates/roadmap.md"),

@@ -241,13 +241,14 @@ fn guide_creation_writes_the_bundled_templates_and_chooses_a_folder() {
     let tree = expected_demo_tree();
     assert_eq!(
         tree.len(),
-        28 + 2,
-        "28 Guide pages, config.edn and the screenshot"
+        29 + 2,
+        "29 Guide pages, config.edn and the screenshot"
     );
     for name in [
         "pages/Welcome to Tine.md",
         "pages/Features___Sheets.md",
         "pages/Feature showcase.md",
+        "pages/Feature playground.md",
         "pages/Reference___Files, external edits, and backups.md",
         "pages/Features___Tips & shortcuts.md",
     ] {

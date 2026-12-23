@@ -34,6 +34,7 @@ icon:: 🧭
   - [[Reference/Platforms and mobile]] — learn what changes on a narrow window versus on the Android app, and what ships on each platform today.
 - ## Feature showcase
   - [[Feature showcase]] — inspect one live example of each supported Logseq rendering feature.
+  - [[Feature playground]] — change one instead: editable tables, vocabulary references, formula columns, boards, and live queries, each with a **Try this**.
 - ## Create one yourself
   - 1. Open one of the Guide pages above and follow its numbered steps.
   - 2. Use **Copy the guide into your graph** when you want an editable sandbox.

@@ -29,6 +29,25 @@ icon:: 🧮
 	- **Condition** — compare two values with an operator (`=`, `≠`, `<`, `≤`, `>`, `≥`), and join several with **AND** / **OR**.
 - ## `</> raw` — type it directly
 	- The **`</> raw`** button at the top-right of the editor switches from clickable faces to a plain text box, where you can type the expression yourself — for example `hours * 2` or `if(hours > 3, "focus block", "quick task")`. The chips below insert your fields, other formulas, and built-in functions at the cursor. Flip **Builder** back on whenever the text is something the faces can show again.
+- ## Number and money helpers
+	- Four helpers cover the arithmetic that money, growth and depreciation need. They work anywhere an expression does — a formula column, a filter, or the `</> raw` box. The visual **Function** picker lists the five basics above, so type these four in `</> raw`.
+	- `round(x)` or `round(x, places)` — rounding for display and for money. `round(2.675, 2)` is 2.68, not 2.67: Tine clears the tiny binary errors that make a plain calculation drift. A negative `places` rounds to tens or hundreds, so `round(1234, -2)` is 1200.
+	- `pow(base, exponent)` — a power, for compound growth: `principal * pow(1 + rate/100, years)`.
+	- `sln(cost, salvage, life)` — straight-line depreciation per period, `(cost - salvage) / life`.
+	- `coalesce(a, b, …)` — the first value that is *there*, so a column can fall back: `coalesce(note, item)` shows the note when you wrote one and the item name when you did not.
+	- A worked set — one table whose columns use all four:
+	  tine.view:: table
+	  tine.fields:: asset=text;cost=number;salvage=number;life=number;years=number;growth=number
+	  tine.formula.per_year:: round(sln(cost, salvage, life), 2)
+	  tine.formula.book_value:: round(cost - formula.per_year * years, 2)
+	  tine.formula.compounded:: round(cost * pow(1 + growth/100, years), 2)
+		- Laptop
+		  cost:: 2400
+		  salvage:: 300
+		  life:: 4
+		  years:: 2
+		  growth:: 5
+	- What you should see: `per_year` 525, `book_value` 1350 and `compounded` 2646 for that row, worked out as you read. Set `life` to 0 and the two columns that use it show a ⚠ with the reason on hover instead of a number. Nothing is ever written onto the row.
 - ## Honest limits
 	- The visual builder handles **one level**: a single IF/THEN/ELSE, simple comparisons, and a value that is at most one arithmetic step of two simple values (like `hours * 2`).
 	- Anything more nested — a formula inside a THEN branch, or arithmetic of arithmetic like `(hours + extra) * 2` — shows up as a small raw box instead of pretty faces. Use **`</> raw`** to type those directly; they still evaluate exactly the same, they just do not get a visual face.
