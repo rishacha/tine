@@ -272,9 +272,15 @@ coordinates, no lock-in.
   and filter rows with `tine.filter:: status != "done" && formula.due-soon`.
   The DSL is a JS-flavored, typed expression subset: field names are bare
   identifiers, formulas can reference `formula.<name>`, and the stdlib is
-  deliberately small (`if`, `isEmpty`; text `.contains/.lower/.trim/.replace/.length`;
+  deliberately small (`if`, `isEmpty`, `coalesce(a, b, …)`, `pow(base, exp)`,
+  `sln(cost, salvage, life)`, `round(x[, n])`, `lookup(tag, key, value, ret
+  [, dateKey [, direction]])`, `rate(from, to [, as_of])`, `sum(children, expr)`,
+  `avg(children, expr)`, `count(children)`; text
+  `.contains/.lower/.trim/.replace/.length`;
   number `.round/.floor/.ceil/.abs/.toFixed(n)`; date `now()`, `today()`,
-  `.format(fmt)`, `.year/.month/.day`, `.relative()`; list
+  `.format(fmt)`, `.year/.month/.day`, `.relative()`; a **date minus a date** is a
+  duration with `.seconds/.minutes/.hours/.days/.weeks` (exact from the span) and
+  `.months/.years` (real calendar months, not 30-day blocks); list
   `.length/.join(sep)/.contains(x)`). Errors are values: a bad formula renders an
   ⚠ chip with the message on hover, and formula values are derived at render time
   and never stored back onto blocks.
@@ -407,6 +413,28 @@ within a column; merged cells are still v2+.
   days or a configurable N), optionally keeping ancestor context.
 - Multi-day **journal feed** (one continuous editable list); today's journal created
   lazily on first edit; move blocks across days.
+- A **calendar panel** (ADR 0083): a lazy right-sidebar panel, toggled from the topbar,
+  with a **month** grid and a **week** view (seven day columns, an all-day band, an hour
+  line per day, overlapping items side by side). Items come from ordinary queries over
+  the notes — a record appears on its `at::` day, a task on its `SCHEDULED:` then
+  `DEADLINE:` day, a `start::`/`end::` record on every day it spans — each drawn as a
+  chip coloured by its tag's page and opening the block on click. An item with a time is
+  a bar at its hour (its height the recorded duration, marked as a display default when
+  no end is recorded); a bare-date item lives in the all-day band; a **deadline** is its
+  own ⚑ flag on the day it is due, tinted as it approaches, even when the work itself is
+  scheduled elsewhere. The panel's first day of week is your `config.edn :start-of-week`,
+  and an item with no date is never invented onto a day.
+- The calendar is **editable in place**: drag a chip to another day or hour, drag a
+  bar's edge to change its length, or drag between the all-day band and the hour grid to
+  add or drop a time. Each gesture rewrites only the property the record already used —
+  a `SCHEDULED:` clock time, an `at::` timestamp, a `start::`/`end::` pair, keeping a
+  repeater — as **one undo step**, through the same guarded save path as any other edit;
+  a read-only note is left alone and says so. Clicking an empty day or slot opens
+  **quick create** (task, event, expense, workout, body metric), which appends the block
+  to that day's journal page. Sources, view, horizon, weekends, snap grid and deadline
+  tint come from `tine.calendar.*` properties on a page marked `tine.calendar:: true`
+  (plain text in your notes, not app state), and per-source chips hide a source for the
+  session without editing the config.
 - An **agenda** of *open* scheduled/deadline items (DONE and CANCELED hidden, like
   OG) in a configurable look-back/-ahead window; journal **templates**; a calendar
   with content markers whose **first day of week** follows your `config.edn
