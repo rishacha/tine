@@ -18,9 +18,11 @@ box. The whole plan already lives in git now:
 
 - The design is [lifeos.md](lifeos.md); the phase-by-phase status is
   [lifeos-status.md](lifeos-status.md). Read `lifeos-status.md` first — its "Left in
-  Phase / not yet done" sections are the to-do list, and its "Pre-existing failures"
-  section lists the failures that already existed at a clean `HEAD` (they are **not**
-  this work's regressions).
+  Phase / not yet done" sections are the to-do list. (Its "carry forward" list predates
+  the fix pass: the render/guard regressions it names are now fixed, so the only failures
+  left are the ones that fail at a clean `HEAD` too — `keybindings` (19), `nativeChrome`
+  (4) and `appIcons.guard` (1). `pdfjsAssets` passes under `npm test`, which builds the
+  PDF decoder first; it fails if vitest is run standalone.)
 - Decisions are the ADRs [0082](../adr/0082-vocabulary-references.md)–[0090](../adr/0090-engine-time-persists-outside-the-markdown.md).
 - The private engineering specs that `AGENTS.md` points at live **outside** the repo
   (`../tine-agents/`); they are not needed to continue this work.
