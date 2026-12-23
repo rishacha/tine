@@ -4,13 +4,22 @@ export type DurationUnit = "s" | "m" | "h" | "d" | "w" | "M" | "y";
 
 export type FormulaValue =
   | { kind: "text"; value: string }
-  | { kind: "number"; value: number }
+  | { kind: "number"; value: number; disclosure?: ValueDisclosure }
   | { kind: "boolean"; value: boolean }
   | { kind: "date"; value: IsoDateParts; source: string }
-  | { kind: "duration"; n: number; unit: DurationUnit }
+  | { kind: "duration"; n: number; unit: DurationUnit; fromMs?: number; toMs?: number }
   | { kind: "list"; values: FormulaValue[] }
   | { kind: "null" }
   | { kind: "error"; message: string };
+
+/** How many inputs an aggregate could not count (§9.4). Carried on the value so a rollup
+ *  discloses its skips exactly the way the sheet's aggregate footer does: the same
+ *  `skipped` the query engine returns (`QueryStatisticsCell.skipped`, `queryAggregate.ts`)
+ *  and the Rust cell's (`Cell::Number/Marker { skipped }`, `query/statistics.rs`).
+ *  Attached only when non-zero, so a plain number keeps the shape every reader expects. */
+export interface ValueDisclosure {
+  skipped: number;
+}
 
 export type FormulaDateValue = Extract<FormulaValue, { kind: "date" }>;
 export type FormulaDurationValue = Extract<FormulaValue, { kind: "duration" }>;
@@ -86,4 +95,12 @@ export function parseDurationValue(value: string): FormulaDurationValue | null {
   const m = /^(\d+)([smhdwMy])$/.exec(value);
   if (!m) return null;
   return { kind: "duration", n: Number(m[1]), unit: m[2] as DurationUnit };
+}
+
+/** A duration read off two instants — the result of subtracting two dates. `fromMs`
+ *  and `toMs` are the two UTC calendar millis, kept so that calendar-aware accessors
+ *  (`.months`, `.years`) are exact rather than approximated from a day count; `n`/
+ *  `unit` (= whole days) keep the value printable and comparable like any duration. */
+export function spanDuration(fromMs: number, toMs: number): FormulaDurationValue {
+  return { kind: "duration", n: Math.trunc((toMs - fromMs) / 86_400_000), unit: "d", fromMs, toMs };
 }

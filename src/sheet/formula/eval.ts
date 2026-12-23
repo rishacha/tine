@@ -10,6 +10,7 @@ import {
   nullValue,
   numberValue,
   parseDurationValue,
+  spanDuration,
   textValue,
   wallClockAsCalendarDate,
   type FormulaDateValue,
@@ -17,6 +18,11 @@ import {
   type FormulaErrorValue,
   type FormulaValue,
 } from "./value";
+import { FINANCE_FUNCTIONS, applyFinanceFunction } from "./functions/finance";
+import { applyLookup, type LookupSource } from "./functions/lookup";
+import { applyRate } from "./functions/rate";
+import { decimalAdd } from "./decimal";
+import { reduceChildValues } from "./functions/rollup";
 
 export interface FormulaEvalContext {
   field(name: string): FormulaValue;
@@ -24,6 +30,17 @@ export interface FormulaEvalContext {
   /** The clock as an instant whose LOCAL getters are the user's wall clock, as
    *  `appNow()` returns it. `evaluate` converts it once (`wallClockAsCalendarDate`). */
   now: Date;
+  /** The records `lookup()` may resolve against (§8.2). Absent means no lookup data in
+   *  this context, so `lookup` is an error rather than a silent empty answer. */
+  lookupRows?: LookupSource;
+  /** A field reader per child block, for rollups (`sum(children, …)`, §8.4). A thunk so
+   *  a block with no rollup pays nothing; absent means no child blocks here. */
+  childFields?: () => readonly ((name: string) => FormulaValue)[];
+  /** The block these formulas belong to. Cycle chains qualify every entry with it
+   *  (`blockId::name`), so a lookup that reads ANOTHER block's formula joins the same
+   *  DAG without two blocks' same-named formulas colliding (§9.6). Absent for a
+   *  context that is not a block's own (tests, a one-off expression). */
+  blockKey?: string;
 }
 
 /** `now` here is already in the calendar frame: UTC getters read the wall clock. */
@@ -145,7 +162,14 @@ function deepEqual(left: FormulaValue, right: FormulaValue): boolean {
     case "date":
       return right.kind === "date" && dateToUtcDate(left).getTime() === dateToUtcDate(right).getTime();
     case "duration":
-      return right.kind === "duration" && left.n === right.n && left.unit === right.unit;
+      return (
+        right.kind === "duration" &&
+        left.n === right.n &&
+        left.unit === right.unit &&
+        (left.fromMs === undefined) === (right.fromMs === undefined) &&
+        left.fromMs === right.fromMs &&
+        left.toMs === right.toMs
+      );
     case "list":
       return right.kind === "list" && left.values.length === right.values.length && left.values.every((value, i) => deepEqual(value, right.values[i]));
     case "null":
@@ -210,6 +234,60 @@ function relativeDate(value: FormulaDateValue, ctx: EvaluationContext): FormulaV
   const days = Math.round((target - today) / DAY_MS);
   if (days === 0) return textValue("today");
   return textValue(days > 0 ? `in ${days}d` : `${Math.abs(days)}d ago`);
+}
+
+const SPAN_UNITS_MS: Record<"s" | "m" | "h" | "d" | "w", number> = {
+  s: 1000,
+  m: 60 * 1000,
+  h: 60 * 60 * 1000,
+  d: DAY_MS,
+  w: 7 * DAY_MS,
+};
+
+/** A fixed-length accessor on a duration. A date difference reads its exact span; a
+ *  literal (`5d`) converts through its own unit. A duration in months or years has no
+ *  fixed length, so asking it for a day/week/hour count is refused, not guessed. */
+function durationFixed(target: FormulaDurationValue, wanted: "s" | "m" | "h" | "d" | "w"): number | FormulaErrorValue {
+  if (target.fromMs !== undefined && target.toMs !== undefined) {
+    return Math.trunc((target.toMs - target.fromMs) / SPAN_UNITS_MS[wanted]);
+  }
+  if (target.unit === "M" || target.unit === "y") {
+    return errorValue(`a duration in ${target.unit === "M" ? "months" : "years"} has no fixed length; subtract two dates instead`);
+  }
+  return (target.n * SPAN_UNITS_MS[target.unit]) / SPAN_UNITS_MS[wanted];
+}
+
+/** Whole calendar months from `fromMs` to `toMs`, truncated toward zero. Real
+ *  calendar months, not 30-day blocks; `fromMs`/`toMs` are UTC calendar millis. */
+function calendarMonthsBetween(fromMs: number, toMs: number): number {
+  if (toMs < fromMs) return -calendarMonthsBetween(toMs, fromMs);
+  const a = new Date(fromMs);
+  const b = new Date(toMs);
+  let months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
+  if (b.getUTCDate() < a.getUTCDate()) months -= 1;
+  return months;
+}
+
+/** A duration's whole months: a date difference reads real calendar months; a literal
+ *  reads its own unit when that unit is months or years; anything else is refused. */
+function durationMonths(target: FormulaDurationValue): number | FormulaErrorValue {
+  if (target.fromMs !== undefined && target.toMs !== undefined) return calendarMonthsBetween(target.fromMs, target.toMs);
+  if (target.unit === "M") return target.n;
+  if (target.unit === "y") return target.n * 12;
+  return errorValue("months needs a date difference, or a duration in months or years");
+}
+
+function durationFixedMember(
+  name: string,
+  wanted: "s" | "m" | "h" | "d" | "w",
+  target: FormulaValue,
+  args: readonly FormulaValue[] | null,
+): FormulaValue {
+  const arityError = propertyOrZeroArity(name, args);
+  if (arityError) return arityError;
+  if (target.kind !== "duration") return errorValue(`${name} expects duration`);
+  const n = durationFixed(target, wanted);
+  return typeof n === "number" ? numberValue(n) : n;
 }
 
 const MEMBER_TABLE: MemberTable = {
@@ -300,6 +378,30 @@ const MEMBER_TABLE: MemberTable = {
       return arityError ?? (target.kind === "date" ? numberValue(target.value.d) : errorValue("day expects date"));
     },
   },
+  duration: {
+    // Fixed-length accessors on any duration (a date difference reads its exact span).
+    seconds: (target, args) => durationFixedMember("seconds", "s", target, args),
+    minutes: (target, args) => durationFixedMember("minutes", "m", target, args),
+    hours: (target, args) => durationFixedMember("hours", "h", target, args),
+    days: (target, args) => durationFixedMember("days", "d", target, args),
+    weeks: (target, args) => durationFixedMember("weeks", "w", target, args),
+    // Calendar-aware: exact for a date difference, native for a literal in M/y.
+    months(target, args) {
+      const arityError = propertyOrZeroArity("months", args);
+      if (arityError) return arityError;
+      if (target.kind !== "duration") return errorValue("months expects duration");
+      const months = durationMonths(target);
+      return typeof months === "number" ? numberValue(months) : months;
+    },
+    years(target, args) {
+      const arityError = propertyOrZeroArity("years", args);
+      if (arityError) return arityError;
+      if (target.kind !== "duration") return errorValue("years expects duration");
+      const months = durationMonths(target);
+      if (typeof months !== "number") return months;
+      return numberValue(Math.trunc(months / 12));
+    },
+  },
   list: {
     length(target, args) {
       const arityError = propertyOrZeroArity("length", args);
@@ -355,8 +457,16 @@ function evalField(name: string, ctx: EvaluationContext): FormulaValue {
 
 function evalFormulaRef(name: string, ctx: EvaluationContext, visited: readonly string[]): FormulaValue {
   if (visited.length >= 128) return errorValue("Formula references are nested too deeply");
-  const prior = visited.indexOf(name);
-  if (prior >= 0) return errorValue(`Formula cycle: ${[...visited.slice(prior), name].join(" -> ")}`);
+  // Every entry is qualified by the block it belongs to (`blockId::name`) so a chain that
+  // crosses blocks cannot collide by name: a `lookup` reading another block's formula
+  // joins this same DAG (§9.6). The message strips the current block's own prefix, so an
+  // in-block cycle still reads "a -> b -> a".
+  const key = ctx.blockKey ? `${ctx.blockKey}::${name}` : name;
+  const prior = visited.indexOf(key);
+  if (prior >= 0) {
+    const chain = [...visited.slice(prior), key].map((entry) => cycleEntry(ctx, entry)).join(" -> ");
+    return errorValue(`Formula cycle: ${chain}`);
+  }
 
   const cached = ctx.memo.get(name);
   if (cached) return cached;
@@ -367,9 +477,20 @@ function evalFormulaRef(name: string, ctx: EvaluationContext, visited: readonly 
     return errorValue(`Formula ${name} failed: ${err instanceof Error ? err.message : String(err)}`);
   }
   if (!ast) return errorValue(`Unknown formula ${name}`);
-  const value = evalAst(ast, ctx, [...visited, name]);
+  const value = evalAst(ast, ctx, [...visited, key]);
   if (!isErrorValue(value)) ctx.memo.set(name, value);
   return value;
+}
+
+/** One chain entry as a reader should see it: this block's own formulas by their bare
+ *  name, another block's named as `name (in block)`, so a cross-block cycle names both
+ *  members instead of printing opaque ids. */
+function cycleEntry(ctx: EvaluationContext, entry: string): string {
+  const cut = entry.indexOf("::");
+  if (cut < 0) return entry;
+  const owner = entry.slice(0, cut);
+  const name = entry.slice(cut + 2);
+  return owner === ctx.blockKey ? name : `${name} (in ${owner})`;
 }
 
 function evalUnary(op: "!" | "-", expr: Ast, ctx: EvaluationContext, visited: readonly string[]): FormulaValue {
@@ -406,7 +527,7 @@ function evalBinary(op: BinaryOp, left: FormulaValue, rightAst: Ast, ctx: Evalua
 
   if (op === "+" && left.kind === "text" && right.kind === "text") return textValue(left.value + right.value);
   if (left.kind === "number" && right.kind === "number") {
-    if (op === "+") return numberValue(left.value + right.value);
+    if (op === "+") return numberValue(decimalAdd(left.value, right.value));
     if (op === "-") return numberValue(left.value - right.value);
     if (op === "*") return numberValue(left.value * right.value);
     if (op === "/") return right.value === 0 ? errorValue("Division by zero") : numberValue(left.value / right.value);
@@ -418,9 +539,43 @@ function evalBinary(op: BinaryOp, left: FormulaValue, rightAst: Ast, ctx: Evalua
     if (duration) return addDuration(left, duration, op === "+" ? 1 : -1);
   }
 
+  // Two dates subtract to a duration (§9.7). `fromMs`/`toMs` carry the span, so
+  // `.months`/`.years` read real calendar months rather than 30-day blocks.
+  if (op === "-" && left.kind === "date" && right.kind === "date") {
+    return spanDuration(dateToUtcDate(right).getTime(), dateToUtcDate(left).getTime());
+  }
+
   if (op === "+") return errorValue("+ expects number+number, text+text, or date+duration");
-  if (op === "-") return errorValue("- expects number+number or date+duration");
+  if (op === "-") return errorValue("- expects number+number, date-date, or date+duration");
   return errorValue(`${op} expects number operands`);
+}
+
+/** `sum(children, expr)`, `avg(children, expr)`, `count(children)` (§8.4). The first
+ *  argument must be the bare `children` keyword, and the expression runs once per child
+ *  in that child's own field context — which is why a rollup cannot be a value-only
+ *  handler like the finance functions. */
+function evalRollup(
+  name: "sum" | "avg" | "count",
+  args: readonly Ast[],
+  ctx: EvaluationContext,
+  visited: readonly string[],
+): FormulaValue {
+  const first = args[0];
+  if (!first || first.kind !== "field" || first.name !== "children") {
+    return errorValue(`${name} expects \`children\` as its first argument`);
+  }
+  if (!ctx.childFields) return errorValue(`${name} is not available here (no child blocks)`);
+  const readers = ctx.childFields();
+  if (name === "count") {
+    return args.length === 1 ? numberValue(readers.length) : errorValue("count expects 1 argument (children)");
+  }
+  if (args.length !== 2) return errorValue(`${name} expects 2 arguments (children, expression)`);
+  const values: FormulaValue[] = [];
+  for (const childField of readers) {
+    values.push(evalAst(args[1], { ...ctx, field: childField }, visited));
+  }
+  // sum/avg follow the engine's sum/skip semantics; `count` never skips (statistics.rs).
+  return reduceChildValues(name, values);
 }
 
 function evalCall(name: string, args: readonly Ast[], ctx: EvaluationContext, visited: readonly string[]): FormulaValue {
@@ -440,6 +595,28 @@ function evalCall(name: string, args: readonly Ast[], ctx: EvaluationContext, vi
     if (args.length !== 0) return errorValue(`${name} expects 0 arguments`);
     return name === "now" ? dateValueFromDate(ctx.now, true) : dateValueFromDate(ctx.now, false);
   }
+  if (FINANCE_FUNCTIONS.has(name)) {
+    // §9.5: the handlers take evaluated values; argument evaluation (and its
+    // error propagation) stays here, next to `if`/`isEmpty` above.
+    const evaluated = evalArgs(args, ctx, visited);
+    return Array.isArray(evaluated) ? applyFinanceFunction(name, evaluated) : evaluated;
+  }
+  if (name === "lookup") {
+    // §8.2: like the finance handlers, the arguments are evaluated here; the records
+    // it may match come from the context (a sheet supplies its rows). `visited` travels
+    // with the call so a lookup that reads another block's formula joins the DAG (§9.6),
+    // and `ctx.field` lets a `"before"`/`"after"` lookup read THIS block's own date (§9.3).
+    const evaluated = evalArgs(args, ctx, visited);
+    if (!Array.isArray(evaluated)) return evaluated;
+    return applyLookup(evaluated, ctx.lookupRows, visited, (name) => evalField(name, ctx));
+  }
+  if (name === "rate") {
+    // §9.11: the rate comes from dated `#ExchangeRate` records, through the same source
+    // `lookup` reads. A context with no source is an honest error, never a zero rate.
+    const evaluated = evalArgs(args, ctx, visited);
+    return Array.isArray(evaluated) ? applyRate(evaluated, ctx.lookupRows, visited) : evaluated;
+  }
+  if (name === "sum" || name === "avg" || name === "count") return evalRollup(name, args, ctx, visited);
   return errorValue(`Unknown function ${name}`);
 }
 
@@ -508,8 +685,12 @@ function evalAst(ast: Ast, ctx: EvaluationContext, visited: readonly string[]): 
 /** Evaluate one formula AST. Cost: O(AST nodes plus unique referenced formula ASTs);
  * long left-associative chains use an iterative walk, while excessive formula
  * or reference nesting returns a FormulaErrorValue. Callers need no stack budget. */
-export function evaluate(ast: Ast, ctx: FormulaEvalContext): FormulaValue {
+/** Evaluate one parsed formula. `chain` seeds the dependency chain: a caller that
+ *  re-enters the evaluator from outside (a lookup edge into another block, §9.6) passes
+ *  the already-visited `blockId::name` entries so the cycle is caught rather than
+ *  re-entered. */
+export function evaluate(ast: Ast, ctx: FormulaEvalContext, chain: readonly string[] = []): FormulaValue {
   // The one place the clock enters the evaluator: everything below reads
   // `ctx.now` in the calendar frame, never the caller's instant.
-  return evalAst(ast, { ...ctx, now: wallClockAsCalendarDate(ctx.now), memo: new Map() }, []);
+  return evalAst(ast, { ...ctx, now: wallClockAsCalendarDate(ctx.now), memo: new Map() }, chain);
 }

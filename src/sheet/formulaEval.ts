@@ -1,8 +1,9 @@
-import { createMemo, mapArray, type Accessor } from "solid-js";
+import { createMemo, mapArray, untrack, type Accessor } from "solid-js";
 import { changedAny, pageChangeKey } from "../changeKeys";
 import { formatForBlock, type Node as StoreNode } from "../document";
 import { facetsFromDto, facetsOf } from "../render/facets";
 import { evaluate, parseFormula, type Ast, type FormulaValue, type ParseResult } from "./formula";
+import type { LookupRow, LookupSource } from "./formula/functions/lookup";
 import {
   errorValue,
   nullValue,
@@ -136,21 +137,30 @@ function evaluateAstForRow(
   row: FormulaEvalRow,
   ast: Ast,
   formulas: ReadonlyMap<string, string>,
-  now: Date
+  now: Date,
+  lookupRows?: LookupSource,
+  chain: readonly string[] = []
 ): FormulaValue {
   const astFor = formulaAstResolver(formulas);
   return evaluate(ast, {
     field: (name) => fieldValueToFormulaValue(fieldIdForName(name), readFormulaRowField(row, fieldIdForName(name))),
     formulaAst: astFor,
     now,
-  });
+    lookupRows,
+    childFields: () => childFieldsForRow(row),
+    // The chain qualifies cycle entries by block, so a lookup into another block's
+    // formula joins the same DAG instead of colliding names (§9.6).
+    blockKey: row.id,
+  }, chain);
 }
 
 export function evaluateFormulaForRow(
   row: FormulaEvalRow,
   formulaName: string,
   formulas: ReadonlyMap<string, string>,
-  now: Date
+  now: Date,
+  lookupRows?: LookupSource,
+  chain: readonly string[] = []
 ): FormulaValue {
   const astFor = formulaAstResolver(formulas);
   let ast: Ast | null;
@@ -161,7 +171,93 @@ export function evaluateFormulaForRow(
   }
   if (!ast) return errorValue(`Unknown formula ${formulaName}`);
 
-  return evaluateAstForRow(row, ast, formulas, now);
+  return evaluateAstForRow(row, ast, formulas, now, lookupRows, chain);
+}
+
+/** A row's tags, for `lookup(tag, …)` matching. Reads the same `tags` field a formula
+ *  sees, so `#tag`/`tag` and property vs inline tags are answered once. */
+function rowTags(row: FormulaEvalRow): string[] {
+  const value = readFormulaRowField(row, "tags");
+  if (!value) return [];
+  return (value.items ?? (value.raw ?? value.text).split(/\s+/)).map((tag) => tag.trim()).filter(Boolean);
+}
+
+/** A `lookup` source over a fixed set of rows: each candidate exposes its tags and any
+ *  field, resolved through the same field readers a formula uses, so a lookup can never
+ *  disagree with a column about a value. With `derived` supplied, a lookup may also read
+ *  a matched row's **formula** field: the evaluation re-enters the evaluator carrying the
+ *  caller's chain, so cross-block reads join the DAG and a pair of blocks whose formulas
+ *  read each other is a visible cycle, not a hang (§9.6). */
+export function rowsLookupSource(
+  rows: readonly FormulaEvalRow[],
+  derived?: { formulas: ReadonlyMap<string, string>; now: Date },
+): LookupSource {
+  const source: LookupSource = (_tag, chain) => rows.map((row): LookupRow => ({
+    tags: () => rowTags(row),
+    field: (name) => {
+      // A lookup names a DERIVED field with the `formula:` prefix (the field-id spelling
+      // a schema uses). It must be tested on the NAME: `fieldIdForName` turns anything it
+      // does not recognise into `prop:…`, so the mapped id would read as a stored column.
+      if (derived && name.startsWith("formula:")) {
+        return derivedLookupField(row, name.slice("formula:".length), chain, derived, source);
+      }
+      const field = fieldIdForName(name);
+      return fieldValueToFormulaValue(field, readFormulaRowField(row, field));
+    },
+  }));
+  return source;
+}
+
+/** One matched row's derived field, named by the lookup. The chain entry is
+ *  `blockId::name` — the same form `evalFormulaRef` pushes — so the repeat that closes a
+ *  cycle across blocks is recognized wherever it happens. */
+function derivedLookupField(
+  row: FormulaEvalRow,
+  name: string,
+  chain: readonly string[],
+  opts: { formulas: ReadonlyMap<string, string>; now: Date },
+  source: LookupSource,
+): FormulaValue {
+  const key = `${row.id}::${name}`;
+  if (chain.includes(key)) {
+    const from = chain.indexOf(key);
+    const label = (entry: string) => {
+      const cut = entry.indexOf("::");
+      if (cut < 0) return entry;
+      const owner = entry.slice(0, cut);
+      const bare = entry.slice(cut + 2);
+      return owner === row.id ? bare : `${bare} (in ${owner})`;
+    };
+    return errorValue(`Formula cycle: ${[...chain.slice(from), key].map(label).join(" -> ")}`);
+  }
+  if (chain.length >= 128) return errorValue("Formula references are nested too deeply");
+  let ast: Ast | null;
+  try {
+    ast = formulaAstResolver(opts.formulas)(name);
+  } catch (err) {
+    return errorValue(`Formula ${name} failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (!ast) return errorValue(`Unknown formula ${name}`);
+  return evaluateAstForRow(row, ast, opts.formulas, opts.now, source, [...chain, key]);
+}
+
+/** One field reader per child block, for rollups (§8.4). A live row reads its children
+ *  from the document store by id; a dto-only row (the static export, a windowed query
+ *  row) reads the children the DTO carries, so a rollup never reads a different block
+ *  than the row it belongs to. */
+export function childFieldsForRow(row: FormulaEvalRow): readonly ((name: string) => FormulaValue)[] {
+  const node = liveFormulaRowNode(row, "mount");
+  if (node) {
+    return node.children.map(
+      (childId) => (name: string) => fieldValueToFormulaValue(fieldIdForName(name), readField(childId, fieldIdForName(name))),
+    );
+  }
+  const children = row.dto?.children ?? [];
+  return children.map((child) => {
+    const facets = facetsFromDto(child);
+    return (name: string) =>
+      facets ? fieldValueToFormulaValue(fieldIdForName(name), fieldValueFromFacets(facets, fieldIdForName(name), row.page)) : nullValue();
+  });
 }
 
 function observeFormulaRow(row: FormulaEvalRow): void {
@@ -178,7 +274,8 @@ export function computeFormulaResults(
   rows: readonly FormulaEvalRow[],
   formulas: ReadonlyMap<string, string>,
   now: Date,
-  onEvaluate?: () => void
+  onEvaluate?: () => void,
+  lookupRows?: LookupSource
 ): { results: Map<string, FormulaValue>; evaluations: number } {
   const names = [...formulas.keys()];
   const results = new Map<string, FormulaValue>();
@@ -189,7 +286,7 @@ export function computeFormulaResults(
     for (const name of names) {
       evaluations += 1;
       onEvaluate?.();
-      results.set(formulaResultKey(row, name), evaluateFormulaForRow(row, name, formulas, now));
+      results.set(formulaResultKey(row, name), evaluateFormulaForRow(row, name, formulas, now, lookupRows));
     }
   }
   return { results, evaluations };
@@ -203,7 +300,16 @@ export function createFormulaResultsMemo(opts: FormulaResultsOptions): Accessor<
   // Keep provenance/hydration dependencies inside each computation as well.
   const cells = mapArray(() => opts.formulas().size ? opts.rows() : [], row => createMemo(() => {
     changedAny([`block:${row.id}`, pageChangeKey(row.page)]);
-    return computeFormulaResults([row], opts.formulas(), opts.now?.() ?? appNow(), opts.onEvaluate);
+    // `lookup` resolves against the table's own rows (§8.2), so a cell re-evaluates when
+    // that set changes — and never against data it cannot see. The read is UNTRACKED: the
+    // `mapArray` above already owns the row-set dependency, and subscribing every cell to
+    // the rows accessor as well would re-evaluate EVERY row's cells on a one-row edit —
+    // the exact cost this memo exists to avoid. `derived` lets a lookup read a matched
+    // row's formula too, cycle-checked across the block edge (§9.6).
+    return computeFormulaResults([row], opts.formulas(), opts.now?.() ?? appNow(), opts.onEvaluate, rowsLookupSource(untrack(() => opts.rows()), {
+      formulas: opts.formulas(),
+      now: opts.now?.() ?? appNow(),
+    }));
   }));
   return createMemo(() => {
     const results = new Map<string, FormulaValue>();
@@ -230,7 +336,8 @@ export function filterFormulaRows<T extends FormulaEvalRow>(
   expr: string | null,
   formulas: ReadonlyMap<string, string>,
   now: Date,
-  ownerId?: string
+  ownerId?: string,
+  lookupRows?: LookupSource
 ): FormulaFilterState<T> {
   const source = expr?.trim() ?? "";
   if (!source) return { rows, error: null };
@@ -246,7 +353,7 @@ export function filterFormulaRows<T extends FormulaEvalRow>(
   const kept: T[] = [];
   for (const row of rows) {
     observeFormulaRow(row);
-    const value = evaluateAstForRow(row, parsed.ast, formulas, now);
+    const value = evaluateAstForRow(row, parsed.ast, formulas, now, lookupRows);
     if (value.kind === "boolean") {
       if (value.value) kept.push(row);
       continue;
@@ -267,7 +374,13 @@ export function createFormulaFilterMemo<T extends FormulaEvalRow>(
   const source = createMemo(() => opts.filter()?.trim() ?? "");
   const filtered = mapArray(() => source() ? opts.rows() : [], row => createMemo(() => {
     changedAny([`block:${row.id}`, pageChangeKey(row.page)]);
-    return filterFormulaRows([row], source(), opts.formulas(), opts.now?.() ?? appNow(), opts.ownerId);
+    // The rows read is UNTRACKED for the same reason as the results memo above: the
+    // `mapArray` owns that dependency, and a per-cell subscription would re-filter every
+    // row on a one-row edit.
+    return filterFormulaRows([row], source(), opts.formulas(), opts.now?.() ?? appNow(), opts.ownerId, rowsLookupSource(untrack(() => opts.rows()), {
+      formulas: opts.formulas(),
+      now: opts.now?.() ?? appNow(),
+    }));
   }));
   return createMemo(() => {
     const rows = opts.rows();

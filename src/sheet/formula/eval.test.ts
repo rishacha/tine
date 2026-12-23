@@ -78,7 +78,7 @@ describe("formula evaluator", () => {
     const shouldSucceed = (op: BinaryOp, left: string, right: string): boolean => {
       if (op === "==" || op === "!=") return true;
       if (op === "+" && ((left === "number" && right === "number") || (left === "text" && right === "text") || (left === "date" && right === "duration"))) return true;
-      if (op === "-" && ((left === "number" && right === "number") || (left === "date" && right === "duration"))) return true;
+      if (op === "-" && ((left === "number" && right === "number") || (left === "date" && right === "duration") || (left === "date" && right === "date"))) return true;
       if ((op === "*" || op === "/" || op === "%") && left === "number" && right === "number") return true;
       if ((op === "<" || op === "<=" || op === ">" || op === ">=") && left === right && comparable.has(left)) return true;
       if (op === "&&" && left === "boolean" && right === "boolean") return true;
@@ -219,4 +219,183 @@ it("memoizes an acyclic formula DAG per evaluation and forgets it between rows",
 });
 it.each(["__proto__", "constructor", "hasOwnProperty", "toString"])("rejects inherited formula member %s as a cell error", (member) => {
   expect(evalExpr(`'x'.${member}()`)).toMatchObject({ kind: "error" });
+});
+
+// §9.5 finance functions (plan task 2.5): reachable through the ordinary call path.
+it("evaluates the finance functions and reports bad arguments as values", () => {
+  expect(evalExpr("pow(2, 10)")).toEqual(numberValue(1024));
+  expect(evalExpr("sln(1000, 100, 5)")).toEqual(numberValue(180));
+  expect(evalExpr("sln(cost, 0, life)", { cost: numberValue(600), life: numberValue(3) })).toEqual(numberValue(200));
+  expect(evalExpr("round(1.005, 2)")).toEqual(numberValue(1.01));
+  expect(evalExpr("round(1234.5, -2)")).toEqual(numberValue(1200));
+  expect(evalExpr("pow(2, 3) + round(1.4)", {})).toEqual(numberValue(9));
+  expect(evalExpr("sln(1, 2)")).toEqual(errorValue("sln expects 3 arguments"));
+  expect(evalExpr("pow(1, 2, 3)")).toEqual(errorValue("pow expects 2 arguments"));
+  expect(evalExpr("sln(1, 0, 0)")).toEqual(errorValue("sln expects a non-zero life"));
+  expect(evalExpr("pow(base, 3)", { base: textValue("2") })).toEqual(errorValue("pow argument 1 expects number"));
+});
+
+it("coalesce takes the first non-null value and never swallows an error", () => {
+  // The §9.7 shape: a property with nothing in it defaults to 0.
+  expect(evalExpr("coalesce(blank, 0)", { blank: nullValue() })).toEqual(numberValue(0));
+  expect(evalExpr("coalesce(blank, other, 0)", { blank: nullValue(), other: numberValue(7) })).toEqual(numberValue(7));
+  expect(evalExpr("coalesce(zero, 5)", { zero: numberValue(0) })).toEqual(numberValue(0));
+  // This harness models an absent field as an error, and coalesce surfaces it (§9.6).
+  expect(evalExpr("coalesce(blank, 0)")).toEqual(errorValue("Missing field blank"));
+});
+
+describe("duration: two dates subtract to a duration with exact accessors (phase 2.1)", () => {
+  const fields = {
+    jan1: dateValue("2026-01-01"),
+    jan15: dateValue("2026-01-15"),
+    feb14: dateValue("2026-02-14"),
+    feb15: dateValue("2026-02-15"),
+    feb15_2024: dateValue("2024-02-15"),
+    jan15_2024: dateValue("2024-01-15"),
+    t1130: dateValue("2026-01-15 11:30"),
+    t1200: dateValue("2026-01-15 12:00"),
+  };
+
+  it("days is the whole-day span, signed", () => {
+    expect(evalExpr("(jan15 - jan1).days", fields)).toEqual(numberValue(14));
+    expect(evalExpr("(jan1 - jan15).days", fields)).toEqual(numberValue(-14));
+  });
+
+  it("minutes reads a timed span exactly", () => {
+    expect(evalExpr("(t1200 - t1130).minutes", fields)).toEqual(numberValue(30));
+    expect(evalExpr("(t1200 - t1130).hours", fields)).toEqual(numberValue(0));
+  });
+
+  it("months are real calendar months, not 30-day blocks", () => {
+    // 15 Jan 2024 -> 15 Jan 2026: two whole calendar years.
+    expect(evalExpr("(jan15 - jan15_2024).months", fields)).toEqual(numberValue(24));
+    // 15 Jan -> 14 Feb is a partial month (day 14 < 15): 0 whole months.
+    expect(evalExpr("(feb14 - jan15).months", fields)).toEqual(numberValue(0));
+    // 15 Jan -> 15 Feb is one whole month, sign included.
+    expect(evalExpr("(jan15 - feb15).months", fields)).toEqual(numberValue(-1));
+    expect(evalExpr("(feb15 - jan15).months", fields)).toEqual(numberValue(1));
+  });
+
+  it("years are whole calendar years", () => {
+    expect(evalExpr("(jan15 - jan15_2024).years", fields)).toEqual(numberValue(2));
+    // 15 Feb 2024 -> 15 Jan 2026 is 23 months: one whole year.
+    expect(evalExpr("(jan15 - feb15_2024).years", fields)).toEqual(numberValue(1));
+  });
+
+  it("equal spans compare equal; different spans do not", () => {
+    expect(evalExpr("(jan15 - jan1) == (jan15 - jan1)", fields)).toEqual(booleanValue(true));
+    expect(evalExpr("(jan15 - jan1) == (jan15 - feb15)", fields)).toEqual(booleanValue(false));
+  });
+
+  it("subtracting a duration from a date still yields a date", () => {
+    // date - duration (a literal 1d parsed from text) is unchanged by this work.
+    expect(evalExpr("jan15 - txt", { ...fields, txt: textValue("1d") })).toEqual(dateValue("2026-01-14"));
+  });
+});
+
+
+describe("lookup resolves against the context's records (phase 2.2)", () => {
+  const priceRows = () => [
+    {
+      tags: () => ["Price"],
+      field: (name: string): FormulaValue =>
+        name === "ticker" ? textValue("AAPL") : name === "price" ? numberValue(248.13) : nullValue(),
+    },
+  ];
+
+  it("resolves a value from another record carrying the tag", () => {
+    const value = evaluate(parseOk('lookup("Price", "ticker", ticker, "price")'), {
+      field: (name) => (name === "ticker" ? textValue("AAPL") : errorValue(`Missing field ${name}`)),
+      formulaAst: () => null,
+      now: new Date(2026, 0, 15),
+      lookupRows: priceRows,
+    });
+    expect(value).toEqual(numberValue(248.13));
+  });
+
+  it("is an error, not an empty answer, when the context has no lookup data", () => {
+    const value = evaluate(parseOk('lookup("Price", "ticker", ticker, "price")'), {
+      field: () => textValue("AAPL"),
+      formulaAst: () => null,
+      now: new Date(2026, 0, 15),
+    });
+    expect(value.kind).toBe("error");
+  });
+});
+
+
+
+describe("rollups over child blocks (phase 2.3)", () => {
+  const children = [
+    { sets: 4, reps: 8, weight: 100 },
+    { sets: 3, reps: 10, weight: 80 },
+  ];
+  const childFields = () =>
+    children.map((c) => (name: string): FormulaValue => {
+      const value = (c as Record<string, unknown>)[name];
+      return typeof value === "number" ? numberValue(value) : nullValue();
+    });
+
+  it("sums an expression over the children", () => {
+    const value = evaluate(parseOk("sum(children, sets * reps * weight)"), {
+      field: () => errorValue("no own fields"),
+      formulaAst: () => null,
+      now: new Date(2026, 0, 15),
+      childFields,
+    });
+    expect(value).toEqual(numberValue(4 * 8 * 100 + 3 * 10 * 80));
+  });
+
+  it("counts the children", () => {
+    const value = evaluate(parseOk("count(children)"), {
+      field: () => errorValue("no own fields"),
+      formulaAst: () => null,
+      now: new Date(2026, 0, 15),
+      childFields,
+    });
+    expect(value).toEqual(numberValue(2));
+  });
+
+  it("errors when the context exposes no child blocks, never a false zero", () => {
+    const value = evaluate(parseOk("sum(children, 1)"), {
+      field: () => errorValue("no own fields"),
+      formulaAst: () => null,
+      now: new Date(2026, 0, 15),
+    });
+    expect(value.kind).toBe("error");
+  });
+
+  it("requires the bare `children` keyword as the first argument", () => {
+    const ctx = {
+      field: () => numberValue(1),
+      formulaAst: () => null,
+      now: new Date(2026, 0, 15),
+      childFields,
+    };
+    expect(evaluate(parseOk("sum(sets, 1)"), ctx).kind).toBe("error");
+  });
+
+  it("skips a child that has no numeric value and discloses the count (§9.4)", () => {
+    // Three children, one with no `reps`: the engine's rule is skip-and-count, and the
+    // count rides the value so the cell can say so beside the number.
+    const rows: Record<string, number | null>[] = [{ reps: 8 }, { reps: null }, { reps: 10 }];
+    const value = evaluate(parseOk("sum(children, reps)"), {
+      field: () => errorValue("no own fields"),
+      formulaAst: () => null,
+      now: new Date(2026, 0, 15),
+      childFields: () => rows.map((row) => (name: string) =>
+        typeof row[name] === "number" ? numberValue(row[name] as number) : nullValue()),
+    });
+    expect(value).toEqual({ kind: "number", value: 18, disclosure: { skipped: 1 } });
+  });
+
+  it("is a visible error, never a zero, when no child has a number", () => {
+    const value = evaluate(parseOk("avg(children, reps)"), {
+      field: () => errorValue("no own fields"),
+      formulaAst: () => null,
+      now: new Date(2026, 0, 15),
+      childFields: () => [() => nullValue(), () => textValue("rest day")],
+    });
+    expect(value.kind).toBe("error");
+  });
 });

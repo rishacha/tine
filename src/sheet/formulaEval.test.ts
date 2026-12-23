@@ -8,6 +8,7 @@ import { type FeedPage, type Node } from "../document/model";
 import { setDoc } from "../document/model";
 import { adoptResults, captureResultsTicket } from "../queryResultsEpoch";
 import {
+  computeFormulaResults,
   createFormulaResultsMemo,
   fieldValueToFormulaValue,
   formulaResultKey,
@@ -15,6 +16,7 @@ import {
   formulaValueText,
   liveFormulaRowNode,
   readFormulaRowField,
+  rowsLookupSource,
 } from "./formulaEval";
 import {
   booleanValue,
@@ -152,5 +154,62 @@ describe("formula eval context", () => {
     expect(cellView("tags", undefined, readFormulaRowField(row, "tags"))).toEqual({ k: "chips", values: ["#big idea", "#plain"] });
     expect(boardCardChips(row, "state").tags).toEqual(["#big idea", "#plain"]);
     expect(boardCardChips(row, "tags").tags).toEqual([]);
+  });
+});
+
+describe("cross-block lookups join the formula DAG (§9.6)", () => {
+  const now = new Date(2026, 0, 15);
+  const rec = (id: string, name: string) => ({
+    id,
+    page: "P",
+    kind: "page" as const,
+    dto: {
+      id,
+      raw: `Rec ${name}`,
+      collapsed: false,
+      children: [],
+      tags: ["Rec"],
+      properties: [["name", name], ["tags", "Rec"]] as [string, string][],
+    },
+  });
+
+  it("reads another block's DERIVED (formula:) field through lookup", () => {
+    const a = rec("a", "a");
+    const b = rec("b", "b");
+    const formulas = new Map<string, string>([
+      ["x", 'lookup("Rec", "name", "b", "formula:y")'],
+      ["y", "41 + 1"],
+    ]);
+    const { results } = computeFormulaResults([a], formulas, now, undefined,
+      rowsLookupSource([a, b], { formulas, now }));
+    expect(results.get(formulaResultKey(a, "x"))).toEqual(numberValue(42));
+  });
+
+  it("evaluates a cycle across two blocks to a visible error on both, never a hang", () => {
+    const a = rec("a", "a");
+    const b = rec("b", "b");
+    const formulas = new Map<string, string>([
+      ["x", 'lookup("Rec", "name", "b", "formula:y")'],
+      ["y", 'lookup("Rec", "name", "a", "formula:x")'],
+    ]);
+    const { results } = computeFormulaResults([a, b], formulas, now, undefined,
+      rowsLookupSource([a, b], { formulas, now }));
+    for (const [row, name] of [[a, "x"], [b, "y"]] as const) {
+      const value = results.get(formulaResultKey(row, name))!;
+      expect(value.kind).toBe("error");
+      expect((value as { message: string }).message).toContain("Formula cycle");
+    }
+  });
+
+  it("still reports an in-block cycle with the bare formula names", () => {
+    // The cross-block chain qualifies entries by block; a single block's own cycle must
+    // still read as bare names with no `blockId::` noise. The rotation depends on which
+    // member is entered first (the root formula is not itself on the chain).
+    const a = rec("a", "a");
+    const formulas = new Map<string, string>([["x", "formula.y + 1"], ["y", "formula.x + 1"]]);
+    const { results } = computeFormulaResults([a], formulas, now, undefined, rowsLookupSource([a]));
+    const message = (results.get(formulaResultKey(a, "x")) as { message: string }).message;
+    expect(message).toBe("Formula cycle: y -> x -> y");
+    expect(message).not.toContain("::");
   });
 });
