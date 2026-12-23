@@ -25,6 +25,12 @@
 //! a fact about a block (the UI shows "—"), not an error, matching the launch
 //! checkpoint's own "never refused, repaired or migrated" rule.
 
+// Nothing reads or writes a companion yet: this is ADR 0090 step 1, the format
+// commitment alone. Its items are exercised only by the tests below until the
+// later steps (the projection fields, the cold-launch read, the guarded write)
+// consume them, so the dead-code lint stays quiet in the meantime.
+#![allow(dead_code)]
+
 use std::collections::BTreeMap;
 
 use tine_core::edn::{self, Edn};
