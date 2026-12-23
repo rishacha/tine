@@ -212,6 +212,7 @@ blocks-outline-is-too-deep-to-merge = Outline is too deep to merge
 blocks-merge-would-break-a-reference = Can’t merge these blocks: both have a block ID, and merging could break a reference to one of them
 
 moves-outline-is-too-deep-to-move = Outline is too deep to move
+records-moved-to-the-day = Moved to { $day }
 
 # Shown when a move, drop, paste or indent would put a block above (or under) a page's properties (GH #210).
 kernel-page-properties-stay-at-the-top-of-the-page = Page properties stay at the top of the page

@@ -42,6 +42,7 @@ sheet-type-text = text
 sheet-type-number = number
 sheet-type-date = date
 sheet-type-datetime = datetime
+sheet-type-enum = choice
 sheet-type-checkbox = checkbox
 sheet-type-list = list
 sheet-type-ref = ref
@@ -144,3 +145,24 @@ sheet-aggregate-name = { $fn ->
     [unchecked] Unchecked
    *[count] Count
     }
+sheet-ref-picker-label = Vocabulary
+sheet-ref-picker-search = Search the vocabulary
+sheet-ref-picker-empty = No match
+sheet-ref-picker-reassign = Also update { $count } other row(s) with this reference
+tags-editor-label = Tags
+tags-editor-search = Add a tag…
+tags-editor-none = No tags yet
+tags-editor-remove = Remove { $tag }
+tags-editor-could-not-save = Could not save the tag
+property-editor-key = Property
+block-properties-title = Properties
+block-properties-close = Close the property panel
+block-properties-from-tags = From tags
+block-properties-add-tag-field = Add { $field } from { $tag }
+block-properties-remove = Remove property
+property-editor-value = Value
+property-editor-choose-view = Choose a view
+property-editor-could-not-save = Could not save the property
+property-view-table = Table
+property-view-grid = Grid
+property-view-board = Board

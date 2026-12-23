@@ -66,6 +66,7 @@ sheet-type-number = 数字
 sheet-type-date = 日期
 
 sheet-type-datetime = 日期时间
+sheet-type-enum = 选项
 
 sheet-type-checkbox = 复选框
 
@@ -164,3 +165,24 @@ sheet-aggregate-name = { $fn ->
     [unchecked] 未勾选数
    *[count] 计数
     }
+sheet-ref-picker-label = 词汇表
+sheet-ref-picker-search = 搜索词汇表
+sheet-ref-picker-empty = 无匹配
+sheet-ref-picker-reassign = 同时更新其他 { $count } 个引用同一失效节点的行
+tags-editor-label = 标签
+tags-editor-search = 添加标签…
+tags-editor-none = 暂无标签
+tags-editor-remove = 移除 { $tag }
+tags-editor-could-not-save = 无法保存该标签
+property-editor-key = 属性
+block-properties-title = 属性
+block-properties-close = 关闭属性面板
+block-properties-from-tags = 来自标签
+block-properties-add-tag-field = 从 { $tag } 添加 { $field }
+block-properties-remove = 删除属性
+property-editor-value = 值
+property-editor-choose-view = 选择视图
+property-editor-could-not-save = 无法保存该属性
+property-view-table = 表格
+property-view-grid = 网格
+property-view-board = 看板

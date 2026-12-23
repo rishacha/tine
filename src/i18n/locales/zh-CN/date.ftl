@@ -41,3 +41,4 @@ date-date-picker-from-completion = 从完成日期计算
 date-date-picker-done = 完成
 
 date-date-picker-clear = 清除
+date-date-picker-hh-mm-ss = HH:mm:ss

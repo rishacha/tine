@@ -187,6 +187,7 @@ blocks-outline-is-too-deep-to-merge = 大纲层级过深，无法合并
 blocks-merge-would-break-a-reference = 无法合并这两个块：两者都有块 ID，合并可能会使指向其中一个块的引用失效
 
 moves-outline-is-too-deep-to-move = 大纲层级过深，无法移动
+records-moved-to-the-day = 已移至 { $day }
 
 kernel-page-properties-stay-at-the-top-of-the-page = 页面属性始终保留在页面顶部
 kernel-block-cant-be-indented-under-page-properties = 不能将块缩进到页面属性下
