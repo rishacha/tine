@@ -20,6 +20,7 @@ import { render as renderText } from "../i18n";
 import { closeDatePicker } from "../ui";
 import { clearTransientLayersForTest } from "../transientLayers";
 import { startEditing, endEdit } from "../editorController";
+import { editorIn } from "../tests/editorDriver";
 
 beforeAll(() => initParser());
 afterEach(() => {
@@ -184,7 +185,9 @@ it("is the property editor for an ordinary block too, not just a view's", async 
   // The reported bug: removing `tine.view` took the panel away and handed the
   // properties back to the text buffer — "it still becomes a text based editor".
   // The panel reads the block's own property list, so a block without a view (and a
-  // block whose view was just removed) keeps its editor, and the buffer stays body-only.
+  // block whose view was just removed) keeps its editor. An ORDINARY block also keeps
+  // editing those properties inline: only a view block's `tine.*` config leaves the
+  // buffer (see the clicked-into test below).
   loadPlain();
   const { root, dispose } = mountBlock("note");
   try {
@@ -202,10 +205,11 @@ it("is the property editor for an ordinary block too, not just a view's", async 
 
     startEditing("note", 0);
     await Promise.resolve();
-    const editor = root.querySelector<HTMLTextAreaElement>(".authored-editor textarea");
-    const buffer = editor ? editor.value : (root.querySelector(".authored-editor")?.textContent ?? "");
+    const buffer = editorIn(root).value();
     expect(buffer).toContain("Note");
-    expect(buffer).not.toContain("status");
+    // The panel is an alternative surface here, not a takeover: `status` is not view
+    // config, so it stays editable in the buffer too.
+    expect(buffer).toContain("status");
 
     rowFor("status")!.querySelector<HTMLButtonElement>(".block-properties-remove")!.click();
     await Promise.resolve();
@@ -242,10 +246,10 @@ it("lets you add a property to a block that has none at all", async () => {
     panel()!.querySelector<HTMLButtonElement>(".block-properties-add-button")!.click();
     await Promise.resolve();
     expect((blockProperty("bare", "status") ?? "").trim()).toBe("done");
-    // The new property shows up as a row, and the buffer still holds the body alone.
+    // The new property shows up as a row; it is not view config, so the buffer keeps it
+    // inline too (the panel's add row and the text are two views of the same property).
     expect([...document.body.querySelectorAll(".block-properties-key")].map((el) => el.textContent)).toEqual(["Tags", "status"]);
-    const editor = root.querySelector<HTMLTextAreaElement>(".authored-editor textarea");
-    expect((editor ? editor.value : (root.querySelector(".authored-editor")?.textContent ?? "")).trim()).toBe("Just a note");
+    expect(editorIn(root).value()).toContain("status:: done");
   } finally {
     dispose();
     document.body.innerHTML = "";
@@ -284,8 +288,7 @@ it("opens the property editor when the block is clicked into, with the keys out 
     await Promise.resolve();
     expect(panel()).not.toBeNull();
     expect(viewOptions()).toEqual(["Table", "Grid", "Board"]);
-    const buffer = root.querySelector<HTMLTextAreaElement>(".authored-editor textarea");
-    const bufferText = buffer ? buffer.value : (root.querySelector(".authored-editor")?.textContent ?? "");
+    const bufferText = editorIn(root).value();
     expect(bufferText).toContain("Expenses");
     expect(bufferText).not.toContain("tine.view");
     expect(bufferText).not.toContain("tine.fields");

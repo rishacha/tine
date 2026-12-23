@@ -29,7 +29,10 @@ it("the Org editor hides the own ID after CLOSED planning", () => {
 it.each([
   ["md", "prose\nid:: own-id", 400],
   ["org", "Title\n:PROPERTIES:\n:id: own-id\n:END:", 400],
-  ["org", "Title\n:PROPERTIES:\n:owner: Jane\n:id: own-id\n:END:", 200],
+  // An org mixed drawer (a visible `owner` plus the hidden `id`) costs 2 per keystroke: the
+  // editor's split, plus the block property panel the edit session opens beside it (ADR 0087),
+  // which reads the edited block's facets. Kept exact, not loosened.
+  ["org", "Title\n:PROPERTIES:\n:owner: Jane\n:id: own-id\n:END:", 400],
 ] as const)("typing cost with hidden own metadata: %s / %s", (format, raw, misses) => {
   const { ta, dispose } = mount(raw, format);
   const w = window as unknown as { __tineBench?: boolean; __tineParseStats?: { calls: number; hits: number; misses: number } };

@@ -160,7 +160,10 @@ it("Org mixed-drawer typing on a 2,000-block page adds no ownership parse", () =
       ta.reportInput({ bubbles: true, inputType: "insertText", data: "x" });
     }
     console.info(`OG-R4C Org mixed drawer at 2k: ${JSON.stringify(w.__tineParseStats)}`);
-    expect(w.__tineParseStats.misses).toBe(200);
+    // 2 per keystroke: the editor's own split, plus the block property panel the edit
+    // session opens beside it (ADR 0087), which reads the edited block's facets. Only the
+    // EDITED block is re-parsed — the other 1,999 stay untouched, which is the point here.
+    expect(w.__tineParseStats.misses).toBe(400);
     expect(doc.byId.target.raw).toBe("x".repeat(200) + raw);
   } finally { dispose(); w.__tineBench = false; }
 });
