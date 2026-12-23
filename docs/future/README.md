@@ -43,9 +43,9 @@ is the part that is heavy to build on macOS. The pure-Rust crates (`tine-core`,
 ### Things worth knowing before you start
 
 - **`crates/tine-store/src/engine_time.rs` is a format-only stub** (ADR 0090, step 1).
-  It parses/renders the companion EDN and nothing calls it yet, so a normal `cargo
-  build`/`cargo check` reports 11 `dead_code` warnings for it. Later ADR 0090 steps
-  (populate `ProjectionExtra`, the cold-launch read, the guarded write) consume it.
+  It parses/renders the companion EDN and carries a module-level `#![allow(dead_code)]`
+  until the later ADR 0090 steps (populate `ProjectionExtra`, the cold-launch read, the
+  guarded write) consume it, so a normal `cargo build`/`cargo check` is warning-free.
 - **`tine-store` had no compile errors** on macOS — only those dead-code warnings — so
   the "move to rocky" motivation is build **speed**, not a broken build.
 - **`src-tauri/gen/schemas/macOS-schema.json` is generated locally and left untracked.**
