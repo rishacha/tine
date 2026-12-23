@@ -606,6 +606,85 @@ describe("SheetTable", () => {
     dispose();
   });
 
+  it("offers to fix every row holding the same dangling reference (§11.5)", async () => {
+    const FOOD = "6650b2a1-0000-4000-8000-000000000001";
+    const DANGLING = "1a2b3c4d-dead-4000-8000-000000000000";
+    const rowNode = (id: string, title: string): StoreNode => ({
+      id, raw: `${title}\ncategory:: ((${DANGLING}))`, page: "Sheet", parent: "table", children: [], collapsed: false,
+    });
+    setDoc({
+      byId: {
+        table: {
+          id: "table",
+          raw: "Table\ntine.view:: table\ntine.fields:: category=ref\ntine.vocabulary:: Categories",
+          page: "Sheet", parent: null, children: ["r1", "r2"], collapsed: false,
+        },
+        r1: rowNode("r1", "Lunch"),
+        r2: rowNode("r2", "Dinner"),
+        food: { id: "food", raw: `Food\nid:: ${FOOD}`, page: "Categories", parent: null, children: [], collapsed: false },
+      },
+      pages: [
+        { name: "Sheet", kind: "page", title: "Sheet", preBlock: null, roots: ["table"], format: "md", readOnly: false, guide: false },
+        { name: "Categories", kind: "page", title: "Categories", preBlock: null, roots: ["food"], format: "md", readOnly: false, guide: false },
+      ],
+      feed: ["Sheet"],
+      loaded: true,
+    });
+    const { root, dispose } = mount(() => <Block id="table" />);
+    try {
+      cell(root, 0, 1).click();
+      await tick();
+      const bulk = document.body.querySelector<HTMLInputElement>(".vocab-picker-bulk input");
+      expect(bulk).not.toBeNull();
+      expect(document.body.querySelector(".vocab-picker-bulk")?.textContent).toContain("1");
+      bulk!.click();
+      await tick();
+      document.body.querySelector(".vocab-picker-row")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      await tick();
+      // BOTH rows follow — the fix is one action, through the guarded field write.
+      expect(blockProperty("r1", "category")).toBe(`((${FOOD}))`);
+      expect(blockProperty("r2", "category")).toBe(`((${FOOD}))`);
+    } finally {
+      dispose();
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("opens the tag sub-editor from a Tags cell and adds a tag inline", async () => {
+    setDoc({
+      byId: {
+        table: { id: "table", raw: "Table\ntine.view:: table\ntine.fields:: tags", page: "Sheet", parent: null, children: ["r1"], collapsed: false },
+        r1: { id: "r1", raw: "Lunch\ntags:: restaurants, work", page: "Sheet", parent: "table", children: [], collapsed: false },
+      },
+      pages: [{ name: "Sheet", kind: "page", title: "Sheet", preBlock: null, roots: ["table"], format: "md", readOnly: false, guide: false }],
+      feed: ["Sheet"],
+      loaded: true,
+    });
+    const { root, dispose } = mount(() => <Block id="table" />);
+    try {
+      // A schema-declared `tags` column is `prop:tags`; the builtin `tags` field is
+      // the same property observed on a row. Both open this editor.
+      expect(cell(root, 0, 1).getAttribute("data-sheet-column-id")).toBe("prop:tags");
+      expect([...root.querySelectorAll(".sheet-field-header")]
+        .filter((h) => (h.getAttribute("data-sheet-field") ?? "").endsWith("tags"))).toHaveLength(1);
+      cell(root, 0, 1).click();
+      await tick();
+      expect(document.body.querySelector(".tags-editor")).not.toBeNull();
+      const chips = () => [...document.body.querySelectorAll(".tags-editor-chip-text")].map((el) => el.textContent);
+      expect(chips().length).toBeGreaterThan(0);
+      const input = document.body.querySelector<HTMLInputElement>(".tags-editor-input")!;
+      input.value = "lunch";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await tick();
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await tick();
+      expect(doc.byId.r1.raw).toContain("#lunch");
+    } finally {
+      dispose();
+      document.body.innerHTML = "";
+    }
+  });
+
   it("uses schemaPage fields when the owner block has no schema", () => {
     setDoc({
       byId: {
@@ -1579,7 +1658,9 @@ describe("SheetTable", () => {
       </>
     ));
 
-    (cell(root, 0, 1).querySelector(".date-chip") as HTMLElement).click();
+    // The chip LINKS to the day (ADR 0088); the pencil beside it is the typed editor,
+    // which is the shared date picker.
+    (cell(root, 0, 1).querySelector(".sheet-cell-edit-time") as HTMLElement).click();
     expect(root.querySelector(".date-picker")).not.toBeNull();
     const day10 = [...root.querySelectorAll(".date-picker .dp-cell")]
       .find((el) => el.textContent?.trim() === "10") as HTMLButtonElement | undefined;
@@ -1588,7 +1669,7 @@ describe("SheetTable", () => {
     // value edit must not reorder the columns (GH #216).
     expect(doc.byId.r1.raw).toBe("Task\ndue:: 2026-07-10\nstarts:: 2026-07-08 09:30");
 
-    (cell(root, 0, 2).querySelector(".date-chip") as HTMLElement).click();
+    (cell(root, 0, 2).querySelector(".sheet-cell-edit-time") as HTMLElement).click();
     const day11 = [...root.querySelectorAll(".date-picker .dp-cell")]
       .find((el) => el.textContent?.trim() === "11") as HTMLButtonElement | undefined;
     day11!.click();

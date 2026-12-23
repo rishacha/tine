@@ -1,11 +1,16 @@
-import { For, Match, Switch, createMemo, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createMemo, type JSX } from "solid-js";
 import { formatForPage } from "../document";
-import { InlineText } from "../render/inline";
+import type { RefResolution } from "../vocab/refValue";
+import { InlineText, PageRef } from "../render/inline";
 import { isFormulaField, type FieldId, type FieldValue } from "../sheet/fields";
 import { type FieldType } from "../sheet/config";
+import { parseIsoDateLike } from "../sheet/typed";
 import { cellView, isEnumFieldType, type CellView } from "../sheet/cellPresentation";
 import type { FormulaValue } from "../sheet/formula";
 import { markerLabelClickable } from "../editor/repeat";
+import { journalTitleForDate } from "../journal";
+import { openPage } from "../router";
+import { linkPageKind } from "../pageIndex";
 
 /** Render one field value in its declared presentation; read-only and O(value length).
  *  WHAT to show is `cellView` (shared with the static export); this only draws it. */
@@ -15,16 +20,46 @@ export function FieldValueView(props: {
   value: FieldValue | null;
   formulaValue?: FormulaValue | null;
   page: string;
+  /** Resolves a `ref` cell's `((block-id))` to its vocabulary path (ADR 0086).
+   *  Absent or returning null = "cannot say" → the cell keeps the raw token. */
+  resolveRef?: (id: string) => RefResolution | null;
   onControlClick?: (e: MouseEvent) => void;
 }): JSX.Element {
-  const view = createMemo(() => cellView(props.field, props.fieldType, props.value, props.formulaValue));
+  const view = createMemo(() => cellView(props.field, props.fieldType, props.value, props.formulaValue, props.resolveRef));
   const stopControlDoubleClick = (e: MouseEvent) => {
     if (!props.onControlClick) return;
     e.preventDefault();
     e.stopPropagation();
   };
-  // Only an enum chip is a control (it opens the value menu); list and tag chips are inert.
+  // An enum chip is a control (it opens the value menu). A TAG chip is a link: the chip
+  // names a page, so clicking it opens that page — and a page the graph uses as a tag
+  // shows its tagged blocks as a table (ADR 0087). Any other chip stays inert.
   const enumChip = () => props.field.startsWith("prop:") && isEnumFieldType(props.fieldType);
+  const tagChip = () => props.field === "tags" || props.field === "prop:tags";
+  // A date/datetime PROPERTY names a day, and a day is a page: the cell renders the app's
+  // own page reference to it (`PageRef`), so a timestamp reads as a LINKED REFERENCE — the
+  // tag chip's twin (ADR 0087), and what makes a record's `at:: 2026-…` something you can
+  // follow. A value that is not a whole date falls back to the column's own control (the
+  // picker), as does planning chrome (`SCHEDULED:`/`DEADLINE:`), whose chips are OG's tokens.
+  const timeChip = (text: string) => props.field.startsWith("prop:")
+    && (props.fieldType === "date" || props.fieldType === "datetime" || (props.fieldType === undefined && parseIsoDateLike(text) !== null));
+  const openTag = (name: string) => (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const target = name.trim();
+    if (target) openPage(target, linkPageKind(target));
+  };
+  // The `page` column names the page a row LIVES on (§2.4): a tag page's table is a
+  // view of blocks whose home is elsewhere, so the column goes to that home — the same
+  // link the tag chip gives in the other direction (ADR 0087). The row's own click
+  // (`openQueryResult`) already reaches it, so this needs no keyboard handler of its own.
+  const pageChip = () => props.field === "page";
+  const openHome = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const name = (props.value?.text ?? "").trim();
+    if (name) openPage(name, linkPageKind(name));
+  };
   const click = () => isFormulaField(props.field) ? undefined : props.onControlClick;
   const dbl = () => isFormulaField(props.field) ? undefined : stopControlDoubleClick;
   const is = <K extends CellView["k"]>(k: K) => {
@@ -52,12 +87,33 @@ export function FieldValueView(props: {
         {(v) => <span class={`block-priority priority-${v().raw}`} onClick={click()} onDblClick={dbl()}>{v().text}</span>}
       </Match>
       <Match when={is("date")}>
-        {(v) => <span class={`date-chip ${v().cls}`} onClick={click()} onDblClick={dbl()}>{v().text}</span>}
+        {(v) => (
+          <Show
+            when={timeChip(v().text) && journalTitleForDate(v().text)}
+            fallback={<span class={`date-chip ${v().cls}`} onClick={click()} onDblClick={dbl()}>{v().text}</span>}
+          >
+            {(day) => (
+              /* A date/datetime PROPERTY names a day, so its cell shows the app's own page
+                 reference: the value IS a linked reference — link colour, hover peek, the
+                 sidebar/pane modifiers — exactly as in the block's own property rows. */
+              <span class={`date-chip ${v().cls} sheet-time-chip-link`} onDblClick={dbl()}>
+                <PageRef name={day()} alias={v().text} />
+              </span>
+            )}
+          </Show>
+        )}
       </Match>
       <Match when={is("chips")}>
         {(v) => (
           <For each={v().values}>
-            {(value) => <span class="sheet-tag-chip" onClick={enumChip() ? click() : undefined} onDblClick={enumChip() ? dbl() : undefined}>{value}</span>}
+            {(value) => (
+              <span
+                class="sheet-tag-chip"
+                classList={{ "sheet-tag-chip-link": tagChip() }}
+                onClick={enumChip() ? click() : tagChip() ? openTag(value) : undefined}
+                onDblClick={enumChip() ? dbl() : undefined}
+              >{value}</span>
+            )}
           </For>
         )}
       </Match>
@@ -74,9 +130,20 @@ export function FieldValueView(props: {
           />
         )}
       </Match>
-      <Match when={is("plain")}>{(v) => <>{v().text}</>}</Match>
+      {/* A rollup that skipped children shows its number, then the same disclosure the
+          query footer shows (§9.4). No wrapper when there is nothing to disclose, so a
+          plain formula cell's DOM is unchanged. */}
+      <Match when={is("plain")}>
+        {(v) => (v().note
+          ? <span class="sheet-skip">{v().text}{v().note}</span>
+          : <>{v().text}</>)}
+      </Match>
       <Match when={is("inline")}>
-        {(v) => <InlineText text={v().text} format={formatForPage(props.page)} />}
+        {(v) => (
+          <Show when={pageChip()} fallback={<InlineText text={v().text} format={formatForPage(props.page)} />}>
+            <span class="sheet-page-link" onClick={openHome}>{v().text}</span>
+          </Show>
+        )}
       </Match>
     </Switch>
   );

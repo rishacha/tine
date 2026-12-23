@@ -12,6 +12,7 @@ import { rebulletedSourceByteToRawByte, utf8ByteLength, utf8ByteToUtf16Offset } 
 import { tagRef } from "../tags";
 import { literalBlockOfLine } from "../editor/literalLines";
 import { parseIsoDateLike } from "./typed";
+import { rehomeRecordToTimestampDay } from "../recordHome";
 import { evaluateFormulaForRow, formulaValueText, liveFormulaRowNode, type FormulaEvalRow } from "./formulaEval";
 
 import { appNow } from "../journal";
@@ -291,6 +292,11 @@ export function writeField(id: string, field: FieldId, value: string): boolean {
 
   if (field.startsWith("prop:")) {
     setBlockProperty(id, field.slice(5), trimmed ? trimmed : null);
+    // A record's home follows its timestamp (§2.4): the guarded write is the one moment
+    // the day is known, so the move is asked for from here — never guessed at creation,
+    // and never for a block whose home is a domain page. Fire-and-forget: the value is
+    // already written, and a refused or unnecessary move changes nothing.
+    void rehomeRecordToTimestampDay(id);
     return true;
   }
 
@@ -340,6 +346,13 @@ export function writeTagDelta(id: string, delta: { add?: string; remove?: string
     });
   }
   return true;
+}
+
+/** The tags column, however it is spelled: the builtin field, or the same
+ *  property named in a `tine.fields::` schema, which yields `prop:tags`. Property
+ *  keys are case-folded on the way in, so `prop:Tags` is the same column. */
+export function isTagsFieldId(field: string): boolean {
+  return field === "tags" || field.toLowerCase() === "prop:tags";
 }
 
 /** A state-cell label click: OG's two-state toggle, never the keyboard cycle. */

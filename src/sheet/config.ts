@@ -1,5 +1,6 @@
 import { facetsOf } from "../render/facets";
 import type { Format } from "../render/ast";
+import { msg, type UiText } from "../i18n";
 import { decodeAggregateSegment, isAggregateFn, type AggregateFn } from "./aggregate";
 import type { FieldId } from "./fields";
 import { decodeFormulaExpr } from "./formula";
@@ -28,9 +29,16 @@ export interface SheetConfig {
   colAggregates: ReadonlyMap<string, AggregateFn>;
   fields: readonly FieldSpec[];
   filter: string | null;
+  /** The page whose blocks form the vocabulary a `ref` column picks from and
+   *  displays paths from (`tine.vocabulary::`, ADR 0086). Null = unset. */
+  vocabulary: string | null;
 }
 
 const VIEWS = new Set<SheetView>(["table", "grid", "board"]);
+/** The view kinds in menu order (the same set the parser accepts), for the
+ *  property editor's `tine.view` dropdown. Derived from VIEWS so the list and
+ *  the accepted values can never drift apart. */
+export const SHEET_VIEWS: readonly SheetView[] = [...VIEWS];
 export const TABLE_COLUMN_MAX_WIDTH = 1600;
 const TABLE_COLUMN_MIN_WIDTH = 64;
 const TABLE_COLUMN_WIDTH_LIMIT = 256;
@@ -70,6 +78,22 @@ export function serializeTableColumnWidths(widths: ReadonlyMap<string, number>):
 }
 export const SHEET_BUILTIN_FIELDS = ["state", "priority", "scheduled", "deadline", "tags", "page"] as const;
 export const SCHEMA_PROP_TYPES = ["text", "number", "date", "datetime", "checkbox", "list", "ref"] as const;
+
+/** The label of a declared field type, for the field menus and the property panel: one
+ *  source, so a column is not called "Date and time" in one place and "datetime" in
+ *  another. An enum is a list of choices and says so. */
+export function fieldTypeLabel(type: FieldType): UiText {
+  if (typeof type === "object") return msg("sheet-type-enum");
+  switch (type) {
+    case "number": return msg("sheet-type-number");
+    case "date": return msg("sheet-type-date");
+    case "datetime": return msg("sheet-type-datetime");
+    case "checkbox": return msg("sheet-type-checkbox");
+    case "list": return msg("sheet-type-list");
+    case "ref": return msg("sheet-type-ref");
+    default: return msg("sheet-type-text");
+  }
+}
 function isSchemaPropType(value: string): value is typeof SCHEMA_PROP_TYPES[number] {
   return (SCHEMA_PROP_TYPES as readonly string[]).includes(value);
 }
@@ -208,6 +232,7 @@ export function sheetConfig(props: readonly [string, string][]): SheetConfig {
   let colAggregates: ReadonlyMap<string, AggregateFn> = new Map();
   let fields: readonly FieldSpec[] = [];
   let filter: string | null = null;
+  let vocabulary: string | null = null;
 
   for (const [rawKey, rawValue] of props) {
     const key = rawKey.trim().toLowerCase();
@@ -227,10 +252,12 @@ export function sheetConfig(props: readonly [string, string][]): SheetConfig {
       fields = parseFields(value);
     } else if (key === "tine.filter") {
       filter = value ? decodeFormulaExpr(value) : null;
+    } else if (key === "tine.vocabulary") {
+      vocabulary = value || null;
     }
   }
 
-  return { view, groupBy, header, colWidths, colAggregates, fields, filter };
+  return { view, groupBy, header, colWidths, colAggregates, fields, filter, vocabulary };
 }
 
 /** Sheet config straight from a block's raw text, through the ONE block-property

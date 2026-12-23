@@ -40,12 +40,14 @@ import {
   toggleStateMarkerLabel,
   fieldLabel,
   isFormulaField,
+  isTagsFieldId,
   readField,
   writeFieldVisibly,
   type FieldId,
   type FieldValue,
 } from "../sheet/fields";
-import { parseFields, serializeFields, sheetConfig, type FieldSpec, type FieldType } from "../sheet/config";
+import { fieldTypeLabel, parseFields, serializeFields, sheetConfig, type FieldSpec, type FieldType } from "../sheet/config";
+import { parseIsoDateLike } from "../sheet/typed";
 import { planSheetFieldRename } from "../sheet/renameField";
 import { formulaFieldId, formulaNameFromField, formulasOf, mergeFormulas } from "../sheet/formulaFields";
 import {
@@ -61,6 +63,7 @@ import {
 import type { FormulaValue } from "../sheet/formula";
 import { isPlainDecimalNumber } from "../sheet/typed";
 import { openActionContextMenu, openDatePicker, openFormulaEditor, openSheetContextMenu, type ContextMenuAction } from "../ui";
+import { TagsEditor } from "./TagsEditor";
 import { pushToast } from "../toasts";
 import { blockBackgroundColor } from "../blockColors";
 import type { RefGroup } from "../types";
@@ -72,6 +75,10 @@ import { compareSortKeys, measuredGridTracks, queryColumnFieldId, queryColumnNam
   SCHEMA_PROP_TYPES, type SchemaMenuType, type SortKey, type SortState } from "../sheet/tablePresentation";
 import { queryTableFooter, type QueryDisplayControl } from "../sheet/queryTableFooter";
 import { FieldValueView } from "./SheetFieldValue";
+import { loadedVocabulary, vocabRefResolver } from "../vocab/live";
+import { formatBlockRefValue, parseBlockRefValue, type RefResolution } from "../vocab/refValue";
+import type { VocabIndex } from "../vocab/index";
+import { RefPicker } from "../vocab/Picker";
 import { displayFieldValue, isEnumFieldType } from "../sheet/cellPresentation";
 import { fieldIdsForRecords, recordFacets, rowRaw, tableFieldOrder, tableRowTitle } from "../sheet/tableFields";
 import { createTableColumnResize } from "../sheet/tableColumnResize";
@@ -129,6 +136,13 @@ export function SheetTable(props: {
     return owner ? facetsOf(owner.raw, formatForBlock(props.ownerId)).properties : [];
   });
   const config = createMemo(() => sheetConfig(hostProperties()));
+  // The vocabulary a `ref` column resolves against (`tine.vocabulary::`, ADR 0086).
+  // Null when none is configured or its page is not loaded — cells then show the raw
+  // `((id))` rather than a false ⚠. Built once per render, not per cell.
+  const refResolver = createMemo(() => vocabRefResolver(config().vocabulary));
+  // The same vocabulary as an index, for the picker. Both memos rebuild only when the
+  // view's config changes, never per cell.
+  const vocabIndex = createMemo(() => loadedVocabulary(config().vocabulary));
   // A pre-split bare column list on a QUERY block is the column selection, not a
   // declared schema: reading it as one marked every column stray and let the next
   // schema write replace the list (master P5A). It reads as an absent schema.
@@ -678,7 +692,7 @@ export function SheetTable(props: {
         get label() { return render(msg("sheet-sheet-table-type")); },
         disabled,
         children: SCHEMA_PROP_TYPES.map((type) => ({
-          get label() { return render(schemaTypeMessage(type)); },
+          get label() { return render(fieldTypeLabel(type)); },
           disabled,
           run: () => changeFieldType(field, type),
         })),
@@ -711,6 +725,32 @@ export function SheetTable(props: {
   const propUsesInlineInput = (field: FieldId): boolean => {
     const type = fieldTypes().get(field);
     return field.startsWith("prop:") && type !== "checkbox" && type !== "date" && type !== "datetime" && !isEnumFieldType(type);
+  };
+  // §11.5: every OTHER row in this table whose `field` holds the same dangling
+  // reference, so one pick can fix them all. Built when the picker opens (its count is
+  // shown there) and applied as ONE undo unit through the ordinary field write.
+  const refBulk = (field: FieldId, raw: string) => {
+    const missing = raw.trim();
+    const matches = rows().filter((row) => {
+      const value = readFormulaRowField(row, field);
+      return (value?.raw ?? value?.text ?? "").trim() === missing;
+    });
+    const apply = (id: string): void => {
+      const value = formatBlockRefValue(id);
+      // I-9: user-driven cell writes go through `writeFieldVisibly`, and rows on a
+      // read-only page are filtered out first so one bulk fix cannot toast per row.
+      const targets = matches
+        .map((row) => resultWriteTarget(row)())
+        .filter((rowId): rowId is string => !!rowId && !!docNode(rowId) && !blockPageReadOnly(rowId));
+      if (targets.length === 0) { noticeChangedResults(1); return; }
+      const pages = [...new Set(targets.map((rowId) => docNode(rowId)!.page))];
+      let changed = 0;
+      withUndoUnit("sheet:reassign-reference", pages, () => {
+        for (const rowId of targets) if (writeFieldVisibly(rowId, field, value)) changed++;
+      });
+      if (changed === 0) noticeChangedResults(1);
+    };
+    return { count: Math.max(0, matches.length - 1), apply };
   };
   const addChildRow = () => {
     if (props.rowSource !== "children") return;
@@ -1035,6 +1075,9 @@ export function SheetTable(props: {
                       selected={selected(rowIndex(), fieldIndex() + 1)}
                       inRange={inRange(rowIndex(), fieldIndex() + 1)}
                       near={near()}
+                      resolveRef={refResolver() ?? undefined}
+                      refIndex={vocabIndex() ?? undefined}
+                      refBulk={refBulk}
                       editing={editingProp()?.rowId === row.id && editingProp()?.field === field}
                       initial={editingProp()?.initial ?? ""}
                       resolveDraft={() => {
@@ -1245,6 +1288,11 @@ function FieldCell(props: {
   field: FieldId;
   fieldType?: FieldType;
   formulaValue?: FormulaValue | null;
+  resolveRef?: (id: string) => RefResolution | null;
+  /** The vocabulary to pick from (ADR 0086); absent = no picker, display only. */
+  refIndex?: VocabIndex;
+  /** Rows in this table holding the same dangling reference, for the bulk fix (§11.5). */
+  refBulk?: (field: FieldId, raw: string) => { count: number; apply: (id: string) => void };
   rowIndex: number;
   colIndex: number;
   selected: boolean;
@@ -1274,6 +1322,8 @@ function FieldCell(props: {
     props.fieldType !== "checkbox" &&
     props.fieldType !== "date" &&
     props.fieldType !== "datetime" &&
+    // A `ref` is EDITED by its picker, never by typing `((id))` into a text input.
+    props.fieldType !== "ref" &&
     !isEnumFieldType(props.fieldType);
   const bgColor = createMemo(() => {
     const f = recordFacets(props.row);
@@ -1306,6 +1356,33 @@ function FieldCell(props: {
     ]);
   };
 
+  // The `ref` picker for THIS cell. It is portalled (FloatingPortal inside RefPicker),
+  // so nesting it here costs nothing and keeps the state cell-local.
+  const [refPickerAt, setRefPickerAt] = createSignal<{ x: number; y: number; bulk: { count: number; apply: (id: string) => void } | null } | null>(null);
+  // The tag sub-editor's anchor while it is open. Transient: it holds no tag
+  // state of its own, so the chips always show what the block actually says.
+  const [tagsEditorAt, setTagsEditorAt] = createSignal<{ x: number; y: number } | null>(null);
+  // What a reader sees: the tags the cell itself shows, plus the row's `tags::`
+  // property. The facet set behind the builtin `tags` field carries the INLINE
+  // tags (`Note #lunch`) only, so a property-carried tag would otherwise be
+  // invisible here — and unremovable, since the editor routes removal by origin.
+  const rowTags = () => {
+    const shown = readFormulaRowField(props.row, "tags")?.items ?? [];
+    const declared = (blockProperty(props.row.id, "tags") ?? "")
+      .split(",").map((tag) => tag.trim()).filter(Boolean);
+    return [...new Set([...shown, ...declared])];
+  };
+  const isRefField = () => props.field.startsWith("prop:") && props.fieldType === "ref";
+  const pickRef = (id: string) => {
+    setRefPickerAt(null);
+    const target = props.resolveDraft();
+    if (!target) { noticeChangedResults(1); return; }
+    writeFieldVisibly(target, props.field, formatBlockRefValue(id));
+  };
+
+  const isTimeField = () => props.field.startsWith("prop:")
+    && (props.fieldType === "date" || props.fieldType === "datetime"
+      || (props.fieldType === undefined && parseIsoDateLike(value()?.raw ?? value()?.text ?? "") !== null));
   const runControlAction = (e: MouseEvent) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey) return;
     const checkboxControl = props.field.startsWith("prop:") && props.fieldType === "checkbox";
@@ -1320,6 +1397,13 @@ function FieldCell(props: {
       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
       openDatePicker(props.row.id, props.field, rect.left, rect.bottom + 4, resultWriteTarget(props.row));
     }
+    else if (isTagsFieldId(props.field)) {
+      // Tags are read from the block and written through the ONE tag delta, so
+      // the editor never rewrites the row's raw text itself. The column may be the
+      // builtin `tags` field or `prop:tags` from a schema — both are this column.
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      setTagsEditorAt({ x: rect.left, y: rect.bottom + 4 });
+    }
     else if (props.field.startsWith("prop:")) {
       const type = props.fieldType;
       if (type === "checkbox") {
@@ -1330,6 +1414,10 @@ function FieldCell(props: {
         openDatePicker(props.row.id, { field: props.field as `prop:${string}`, fieldType: type }, rect.left, rect.bottom + 4, resultWriteTarget(props.row));
       } else if (isEnumFieldType(type)) {
         openEnumMenu(e, type.enum);
+      } else if (type === "ref" && props.refIndex) {
+        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        const raw = value()?.raw ?? value()?.text ?? "";
+        setRefPickerAt({ x: rect.left, y: rect.bottom + 4, bulk: props.refBulk?.(props.field, raw) ?? null });
       }
     }
   };
@@ -1338,12 +1426,20 @@ function FieldCell(props: {
     props.field === "scheduled" ||
     props.field === "deadline" ||
     (props.field.startsWith("prop:") && (props.fieldType === "date" || props.fieldType === "datetime"));
+  /** The control columns whose editor is a POPUP this cell opens (tags chips, the
+   *  ref picker, a date picker, an enum menu). A text input would hide it. */
+  const opensOwnEditor = () =>
+    isDateField() || isTagsFieldId(props.field) || isRefField() ||
+    (props.field.startsWith("prop:") && isEnumFieldType(props.fieldType));
   // A date cell with no value renders nothing to click (the chip is the only
   // control), so there's no way to ADD a date to a row that lacks one (Martin's
   // nit). Let a single click anywhere in an EMPTY date cell open the picker; a
   // filled cell keeps its chip handler (which stops propagation, so this no-ops).
+  // A tags cell routes here too: its chips are inert by design, so the cell is
+  // what opens the tag sub-editor.
   const onCellClick = (e: MouseEvent) => {
-    if (!isDateField() || !editable()) return;
+    if (!isDateField() && !isRefField() && !isTagsFieldId(props.field)) return;
+    if (!editable()) return;
     if ((e.target as HTMLElement).closest(".date-chip")) return; // chip already handles it
     runControlAction(e);
   };
@@ -1354,7 +1450,13 @@ function FieldCell(props: {
     e.stopPropagation();
     props.freezeColumns();
     select();
-    if (editable() && inlinePropEditor()) props.openPropInput(props.row.id, props.field);
+    if (!editable()) return;
+    // A popup column opens its own editor; dropping it into the black-and-white
+    // text input hides the control the user asked for. Checkbox/marker columns are
+    // excluded: their action toggles, and a double-click already delivered either
+    // one or two clicks.
+    if (opensOwnEditor()) { runControlAction(e); return; }
+    if (inlinePropEditor()) props.openPropInput(props.row.id, props.field);
   };
   const openCellMenu = (e: MouseEvent) => {
     if (!editable()) return;
@@ -1371,7 +1473,7 @@ function FieldCell(props: {
       classList={{
         "sheet-cell-selected": props.selected,
         "sheet-cell-in-range": props.inRange,
-        "sheet-readonly-cell": !editable() || props.field === "tags" || props.field === "page" || isFormulaField(props.field),
+        "sheet-readonly-cell": !editable() || props.field === "page" || isFormulaField(props.field),
         "sheet-number-cell":
           (props.field.startsWith("prop:") && props.fieldType === "number") ||
           (isFormulaField(props.field) && props.formulaValue?.kind === "number"),
@@ -1418,8 +1520,20 @@ function FieldCell(props: {
               value={displayValue()}
               formulaValue={props.formulaValue}
               page={props.row.page}
+              resolveRef={props.resolveRef}
               onControlClick={runControlAction}
             />
+            {/* A date/datetime PROPERTY's chip is a LINK to its day (`SheetFieldValue`), so the
+                cell keeps its typed editor beside it: the same pencil the panel uses. That is
+                what lets a date be both followed and edited without guessing (ADR 0088). */}
+            <Show when={isTimeField()}>
+              <button
+                type="button"
+                class="sheet-cell-edit-time"
+                aria-label={t("property-editor-value")}
+                onClick={runControlAction}
+              >✎</button>
+            </Show>
           </Show>
         }
       >
@@ -1480,20 +1594,37 @@ function FieldCell(props: {
           }}
         />
       </Show>
+      <Show when={props.refIndex} keyed>
+        {(refIndex) => (
+          <Show when={refPickerAt()} keyed>
+            {(at) => (
+              <RefPicker
+                index={refIndex}
+                x={at.x}
+                y={at.y}
+                current={parseBlockRefValue(value()?.raw ?? value()?.text ?? "")}
+                reassign={at.bulk && at.bulk.count > 0 ? { count: at.bulk.count, onPick: at.bulk.apply } : undefined}
+                onPick={pickRef}
+                onClose={() => setRefPickerAt(null)}
+              />
+            )}
+          </Show>
+        )}
+      </Show>
+      <Show when={tagsEditorAt()} keyed>
+        {(at) => (
+          <TagsEditor
+            id={resultWriteTarget(props.row)() ?? props.row.id}
+            x={at.x}
+            y={at.y}
+            tags={rowTags}
+            onClose={() => setTagsEditorAt(null)}
+          />
+        )}
+      </Show>
     </div>
   );
 }
 
 // Values passed to changeFieldType remain the persisted tine.fields:: tokens.
 // Labels are deferred; changeFieldType still receives the original persisted token.
-function schemaTypeMessage(type: typeof SCHEMA_PROP_TYPES[number]) {
-  switch (type) {
-    case "text": return msg("sheet-type-text");
-    case "number": return msg("sheet-type-number");
-    case "date": return msg("sheet-type-date");
-    case "datetime": return msg("sheet-type-datetime");
-    case "checkbox": return msg("sheet-type-checkbox");
-    case "list": return msg("sheet-type-list");
-    case "ref": return msg("sheet-type-ref");
-  }
-}

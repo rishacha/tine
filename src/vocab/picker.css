@@ -1,0 +1,76 @@
+/* The vocabulary `ref` picker (src/vocab/Picker.tsx).
+   A fixed-position popover in the owner window, styled from the theme tokens like
+   `.date-picker` (see docs/contracts/theme-tokens.md). No z-index: it is portalled to
+   the window body, so paint order is DOM order — the same approach `.date-picker` takes. */
+.vocab-picker {
+  position: fixed;
+  width: 288px;
+  max-height: 252px;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.28);
+}
+.vocab-picker-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--text-primary);
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+.vocab-picker-input:focus {
+  outline: none;
+  border-color: var(--link-color);
+}
+.vocab-picker-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vocab-picker-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+/* The keyboard cursor and the cell's current value are different states: the cursor
+   is where Enter lands, `current` is what the cell already holds. */
+.vocab-picker-row.active {
+  background: var(--bg-tertiary);
+}
+.vocab-picker-row.current {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.vocab-picker-label {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.vocab-picker-path {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.vocab-picker-empty {
+  padding: 6px 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+/* The opt-in bulk fix (§11.5): off by default, so an ordinary pick touches one cell. */
+.vocab-picker-bulk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 4px 8px 2px;
+  border-top: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}

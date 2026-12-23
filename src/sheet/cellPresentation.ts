@@ -1,8 +1,10 @@
 import type { FieldType } from "./config";
-import { isFormulaField, type FieldId, type FieldValue } from "./fields";
+import { isFormulaField, isTagsFieldId, type FieldId, type FieldValue } from "./fields";
 import { formulaValueText } from "./formulaEval";
 import type { FormulaValue } from "./formula";
 import { parseIsoDateLike } from "./typed";
+import { t } from "../i18n";
+import { parseBlockRefValue, type RefResolution } from "../vocab/refValue";
 
 /** How one sheet cell value is presented. The live cell renderer and the static
  *  export both read THIS answer; neither re-decides what a value looks like. */
@@ -15,7 +17,9 @@ export type CellView =
   | { k: "check"; checked: boolean }
   | { k: "inline"; text: string }
   | { k: "error"; message: string }
-  | { k: "plain"; text: string };
+  /** `note` discloses an aggregate that skipped inputs (§9.4) — drawn beside the value,
+   *  never merged into `text`, so the number a cell SHOWS stays the number a footer sums. */
+  | { k: "plain"; text: string; note?: string };
 
 /** True for a declared enumerated field type. */
 export function isEnumFieldType(type: FieldType | undefined): type is { enum: readonly string[] } {
@@ -31,7 +35,14 @@ export function displayFieldValue(field: FieldId, type: FieldType | undefined, v
 function formulaCellView(value: FormulaValue | null): CellView {
   switch (value?.kind) {
     case "error": return { k: "error", message: value.message };
-    case "number": case "text": case "duration": return { k: "plain", text: formulaValueText(value) };
+    // A rollup that skipped children says so beside its number, with the same string the
+    // query footer uses for a summary's skips (§9.4). The `text` stays the bare number.
+    case "number": return {
+      k: "plain",
+      text: formulaValueText(value),
+      ...(value.disclosure ? { note: t("query-skipped-non-numeric", { count: value.disclosure.skipped }) } : {}),
+    };
+    case "text": case "duration": return { k: "plain", text: formulaValueText(value) };
     case "date": return { k: "date", cls: "scheduled", text: formulaValueText(value) };
     case "boolean": return { k: "check", checked: value.value };
     case "list": return { k: "chips", values: value.values.map((v) => formulaValueText(v)) };
@@ -39,34 +50,69 @@ function formulaCellView(value: FormulaValue | null): CellView {
   }
 }
 
-function propCellView(type: FieldType | undefined, value: FieldValue): CellView {
+/** Shown for a `ref` whose id is not in the configured vocabulary (§11.5). A plain
+ *  string, like the formula engine's error messages: errors are values, not i18n. */
+const MISSING_REFERENCE = "This reference is not in the vocabulary (the block may have been deleted).";
+
+/** The tags a tags cell draws as chips: the parsed items when the reader supplied
+ *  them, else the raw value split on commas and whitespace, each without its `#`. */
+function tagChipValues(value: FieldValue): string[] {
+  const items = value.items ?? (value.raw ?? value.text ?? "").split(/[,\s]+/);
+  return items.map((tag) => tag.trim().replace(/^#+/, "")).filter(Boolean);
+}
+
+function propCellView(type: FieldType | undefined, value: FieldValue, resolveRef?: (id: string) => RefResolution | null): CellView {
   const raw = (value.raw ?? value.text).trim();
   if (type === "checkbox") {
     const lower = raw.toLowerCase();
     if (lower === "true" || lower === "false") return { k: "check", checked: lower === "true" };
   }
-  if ((type === "date" || type === "datetime") && parseIsoDateLike(raw) !== null) return { k: "date", cls: "scheduled", text: raw };
+  if ((type === undefined || type === "date" || type === "datetime") && parseIsoDateLike(raw) !== null) return { k: "date", cls: "scheduled", text: raw };
   if (isEnumFieldType(type) && type.enum.includes(raw)) return { k: "chips", values: [raw] };
   if (type === "list") {
     const values = raw.split(",").map((v) => v.trim()).filter(Boolean);
     if (values.length > 0) return { k: "chips", values };
   }
-  if (type === "ref" && /^\[\[[^\]\n\r]+\]\]$/.test(raw)) return { k: "inline", text: raw };
+  if (type === "ref") {
+    // A block reference shows the referenced block's display path. Resolution is a
+    // store read, so the caller supplies it (ADR 0086); `null` means "cannot say"
+    // (no vocabulary configured, or its page is not loaded) and the raw `((id))` is
+    // kept — never a false "deleted" ⚠. Only a resolver that can see the whole
+    // vocabulary may answer `missing`, which renders the visible ⚠ state (§11.5).
+    const id = parseBlockRefValue(raw);
+    if (id) {
+      const resolved = resolveRef ? resolveRef(id) : null;
+      if (resolved?.kind === "resolved") return { k: "inline", text: resolved.path };
+      if (resolved?.kind === "missing") return { k: "error", message: MISSING_REFERENCE };
+      return { k: "inline", text: raw };
+    }
+    if (/^\[\[[^\]\n\r]+\]\]$/.test(raw)) return { k: "inline", text: raw };
+  }
   return { k: "inline", text: value.text };
 }
 
-/** Presentation of one cell; O(value length), pure. */
-export function cellView(field: FieldId, type: FieldType | undefined, value: FieldValue | null, formulaValue?: FormulaValue | null): CellView {
+/** Presentation of one cell; O(value length), pure. A whole ISO date/time value IS a date
+ *  value (Logseq's model), so an UNDECLARED column shows the same chip a declared one does —
+ *  a block needs no schema for its timestamp to read as one. `resolveRef`, when supplied,
+ *  turns a `ref` field's `((block-id))` into a display path (the live renderer passes a
+ *  vocabulary resolver; the static export omits it and keeps the raw token). `null` from the
+ *  resolver means "cannot say" — the raw token is shown. */
+export function cellView(field: FieldId, type: FieldType | undefined, value: FieldValue | null, formulaValue?: FormulaValue | null, resolveRef?: (id: string) => RefResolution | null): CellView {
   if (isFormulaField(field)) return formulaCellView(formulaValue ?? null);
   if (!value) return { k: "none" };
   const text = value.text ?? "";
+  // The tags column, however it is spelled: the builtin `tags` field, or `prop:tags`
+  // when a `tine.fields::` schema declares it. Its value is a LIST of tags, so it
+  // draws chips. Without this the schema spelling fell through to `propCellView`'s
+  // text branch and printed "restaurants, work" — plain text that reads exactly like
+  // an unpicked value, and leaves the cell with no chip control at all.
+  if (isTagsFieldId(field)) return { k: "chips", values: tagChipValues(value).map((tag) => `#${tag}`) };
   switch (field) {
     case "state": return { k: "marker", raw: value.raw ?? "", text };
     case "priority": return { k: "priority", raw: value.raw ?? "", text };
     case "scheduled": return { k: "date", cls: "scheduled", text };
     case "deadline": return { k: "date", cls: "deadline", text };
-    case "tags": return { k: "chips", values: (value.items ?? (value.raw ?? "").split(/\s+/)).filter(Boolean).map((t) => `#${t}`) };
     case "page": return { k: "inline", text };
-    default: return field.startsWith("prop:") ? propCellView(type, value) : { k: "none" };
+    default: return field.startsWith("prop:") ? propCellView(type, value, resolveRef) : { k: "none" };
   }
 }
