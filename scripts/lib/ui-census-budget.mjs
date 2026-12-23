@@ -75,7 +75,7 @@ export const SURFACES = Object.freeze({
   "menu.topbarOverflow": { env: "desktop", budget: 7, what: "rows, topbar ··· overflow menu", source: "TopbarOverflowMenu opened inside the app" },
 
   // --- Chrome at rest (DOM present; CSS-only hiding is not visible to jsdom) --
-  "topbar.atRest": { env: "desktop", budget: 14, what: "controls in the desktop topbar: toolbar buttons (not the ··· trigger) plus the frameless window controls", source: "App header.topbar controls outside .topbar-overflow, plus WindowControls buttons" },
+  "topbar.atRest": { env: "desktop", budget: 15, what: "controls in the desktop topbar: toolbar buttons (not the ··· trigger) plus the frameless window controls", source: "App header.topbar controls outside .topbar-overflow, plus WindowControls buttons" },
   "topbar.windowControls": { env: "desktop", budget: 3, what: "frameless window controls", source: "WindowControls buttons" },
   "sidebar.left.fixed": { env: "desktop", budget: 5, what: "controls in the left sidebar of an empty graph", source: "App .left-sidebar: workspace and graph switchers, Journals, All pages, New page" },
   "sidebar.left.full": { env: "desktop", budget: 8, what: "controls in the left sidebar with Favorites, Recent and Namespaces present", source: "the same selector with a favorite, a recent page and a namespaced page" },

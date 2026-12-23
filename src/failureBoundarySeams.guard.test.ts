@@ -20,6 +20,9 @@ const REQUIRED_SEAMS: Array<{ file: string; component: string }> = [
   { file: "src/App.tsx", component: "PaneContent" },
   { file: "src/App.tsx", component: "Sidebar" },
   ...["KeyedPdfViewer", "RightSidebar", "UnsavedRecovery", "WelcomeLayer", "CalendarJump", "WorkspaceSwitcher"].map(component => ({ file: "src/App.tsx", component })),
+  // The calendar is a lazily-mounted panel beside the agent one (ADR 0083): its own
+  // chunk and its own failure surface, so a bad query costs the panel, not the window.
+  { file: "src/App.tsx", component: "CalendarPane" },
   // OG-MULTIWINDOW: the app overlays render in whichever window the user is in.
   ...["QuickSwitcher", "ContextMenu", "DatePicker", "FormulaEditor", "PageProps", "ExportModal", "PdfExportDialog", "QueryExportDialog", "Settings", "HelpPopup", "Lightbox", "AudioOverlay"].map(component => ({ file: "src/components/WindowOverlays.tsx", component })),
   { file: "src/components/WorkspaceWindowShell.tsx", component: "TabBar" },

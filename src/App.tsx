@@ -23,7 +23,13 @@ const KeyedPdfViewer = lazy(() =>
 const AgentPanel = lazy(() =>
   import("./components/AgentPanel").then((m) => ({ default: m.AgentPanel }))
 );
+// The calendar is the second lazily-mounted right-sidebar panel (ADR 0083): its own
+// chunk, loaded on first open, with the open/closed signal in `src/calendar/panel.ts`.
+const CalendarPane = lazy(() =>
+  import("./calendar/CalendarPane").then((m) => ({ default: m.CalendarPane }))
+);
 import { agentPanelOpen, toggleAgentPanel } from "./agent/panel";
+import { calendarPanelOpen, toggleCalendarPanel } from "./calendar/panel";
 import { TabBar, tabDropHighlightsPane, tabSplitPreviewSideForPane } from "./components/TabBar";
 import { WorkspaceSwitcher } from "./components/WorkspaceSwitcher";
 import { TopbarOverflowMenu } from "./components/TopbarOverflowMenu";
@@ -1297,6 +1303,22 @@ export function App(): JSX.Element {
                 />
               </svg>
             </button>
+            <button
+              class="icon-btn"
+              classList={{ active: calendarPanelOpen() }}
+              title={t("calendar-toggle-panel")}
+              aria-label={t("calendar-toggle-panel")}
+              aria-pressed={calendarPanelOpen()}
+              data-calendar-toggle
+              onClick={toggleCalendarPanel}
+            >
+              <svg viewBox="0 0 24 24" class="nav-icon" aria-hidden="true">
+                <rect x="3.5" y="5" width="17" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" />
+                <line x1="3.5" y1="9.5" x2="20.5" y2="9.5" stroke="currentColor" stroke-width="1.6" />
+                <line x1="8.5" y1="9.5" x2="8.5" y2="20" stroke="currentColor" stroke-width="1.2" />
+                <line x1="13.5" y1="9.5" x2="13.5" y2="20" stroke="currentColor" stroke-width="1.2" />
+              </svg>
+            </button>
             <FailureBoundary region="The toolbar menu"><TopbarOverflowMenu
               onCalendar={topbarActions.calendar}
               onJournals={topbarActions.journals}
@@ -1351,6 +1373,13 @@ export function App(): JSX.Element {
             <FailureBoundary region="The agent panel">
               <Suspense fallback={<div class="agent-panel-loading" />}>
                 <AgentPanel />
+              </Suspense>
+            </FailureBoundary>
+          </Show>
+          <Show when={calendarPanelOpen()}>
+            <FailureBoundary region="The calendar panel">
+              <Suspense fallback={<div class="calendar-loading" />}>
+                <CalendarPane />
               </Suspense>
             </FailureBoundary>
           </Show>

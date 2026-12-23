@@ -1,0 +1,510 @@
+/* The calendar panel (LifeOS §6, ADR 0083): one month grid in the right sidebar. A chip's
+   colour is its TAG's (`--tine-tag-color`, set inline from tagColors.ts, ADR 0087), so a
+   calendar item and the tag page it belongs to agree. Everything here is a new file —
+   app.css does not grow (the size ratchet). */
+.calendar-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  height: 100%;
+  min-width: 0;
+  overflow: auto;
+  color: var(--text-primary);
+}
+
+.calendar-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.calendar-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.calendar-nav,
+.calendar-today,
+.calendar-close {
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  padding: 0 5px;
+}
+
+.calendar-today {
+  font-size: 11px;
+}
+
+.calendar-nav:hover,
+.calendar-today:hover,
+.calendar-close:hover {
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border-color);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.calendar-weekday {
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: center;
+  padding: 1px 2px;
+}
+
+.calendar-day {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  min-height: 62px;
+  padding: 1px 2px 2px;
+  background: var(--bg-primary);
+}
+
+/* A day borrowed from a neighbouring month stays legible but recedes. */
+.calendar-day-out {
+  opacity: 0.5;
+}
+
+.calendar-day-today {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.calendar-day-number {
+  align-self: flex-start;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  padding: 0 2px;
+  border-radius: 3px;
+}
+
+.calendar-day-number:hover {
+  color: var(--link-color);
+  text-decoration: underline;
+}
+
+.calendar-day-number-today {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.calendar-day-items {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.calendar-item {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: none;
+  border-left: 3px solid var(--tine-tag-color, var(--border-color));
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--tine-tag-color, var(--bg-tertiary)) 16%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.35;
+  padding: 0 3px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.calendar-item:hover {
+  background: color-mix(in srgb, var(--tine-tag-color, var(--bg-tertiary)) 30%, transparent);
+}
+
+/* A multi-day item says so, so a span is distinguishable from a single day (phase 3.5). */
+.calendar-item-span {
+  border-left-style: double;
+  border-left-width: 5px;
+}
+
+.calendar-item .block-marker {
+  font-size: 10px;
+  margin-right: 3px;
+}
+
+.calendar-day-more,
+.calendar-empty,
+.calendar-failure,
+.calendar-loading {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.calendar-day-more {
+  padding-left: 3px;
+}
+
+/* The day's number and its due flags share one row, so a ⚑ never pushes the chips down. */
+.calendar-day-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 14px;
+}
+
+/* A DEADLINE is its own fact (§6.9): a task can be scheduled AND due, so the flag sits on
+   the due day whatever day the item's own bar is on. The glyph is content, not markup, so
+   it never becomes translatable text; the accessible name comes from the button's title. */
+.calendar-deadline-flag {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1;
+  padding: 0 1px;
+  color: var(--tine-danger-color);
+}
+
+.calendar-deadline-flag::before {
+  content: "⚑";
+}
+
+/* The week face (§6.2/§6.9): day heads, an all-day band, then an hour line per column.
+   `--calendar-hour` sets the hour row's height, so the grid scales with one number. */
+.calendar-week {
+  /* The hour height is set from `CALENDAR_HOUR_PX` (dates.ts) as an inline custom
+     property, so the layout and the drag maths cannot drift apart. */
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+.calendar-week-head,
+.calendar-band {
+  display: grid;
+  grid-template-columns: 38px repeat(7, minmax(0, 1fr));
+  gap: 1px;
+}
+
+.calendar-week-day,
+.calendar-band-label {
+  border: none;
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 3px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.calendar-week-day:hover {
+  color: var(--link-color);
+  text-decoration: underline;
+}
+
+.calendar-band-day {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  min-height: 18px;
+  padding: 1px;
+  background: var(--bg-primary);
+}
+
+.calendar-hours {
+  display: grid;
+  grid-template-columns: 38px repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.calendar-hour-gutter {
+  display: flex;
+  flex-direction: column;
+}
+
+.calendar-hour-label {
+  height: var(--calendar-hour);
+  color: var(--text-muted);
+  font-size: 10px;
+  text-align: right;
+  padding-right: 3px;
+  /* The label names the line BELOW it, so it rides up onto that boundary. */
+  transform: translateY(-6px);
+}
+
+/* A column is the day's whole 24 hours; its items are absolutely placed by minutes, so the
+   hour lines are the only thing in normal flow. */
+.calendar-hour-column {
+  position: relative;
+  min-width: 0;
+  background: var(--bg-primary);
+  border-left: 1px solid var(--border-color);
+}
+
+.calendar-hour-line {
+  height: var(--calendar-hour);
+  border-top: 1px solid var(--border-color);
+}
+
+.calendar-item-timed {
+  position: absolute;
+  border-radius: 3px;
+  font-size: 10px;
+  z-index: 1;
+}
+
+/* No end was recorded, so the bar's length is a display default — said, not implied. */
+.calendar-item-open {
+  border-bottom: 1px dashed var(--text-muted);
+}
+
+.calendar-faces {
+  display: inline-flex;
+  gap: 1px;
+}
+
+.calendar-face {
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  padding: 0 4px;
+}
+
+.calendar-face-active {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.calendar-close {
+  font-size: 14px;
+}
+
+/* ---- the live calendar: sources, settings, gestures, quick-create (3.7–3.9) ---- */
+
+/* One chip per source (§6.3). A hidden source keeps its items off this calendar and is
+   still listed, so nothing is silently missing — the chip says why. */
+.calendar-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px 4px;
+}
+
+.calendar-source {
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  padding: 0 5px;
+}
+
+.calendar-source-off {
+  border-style: dashed;
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.calendar-gear {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.calendar-settings {
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  font-size: 11px;
+  padding: 4px 6px;
+}
+
+.calendar-settings-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.calendar-settings-key {
+  color: var(--text-muted);
+}
+
+.calendar-settings-help,
+.calendar-settings-source {
+  color: var(--text-muted);
+  font-size: 10px;
+  margin: 4px 0 0;
+}
+
+/* The ghost is the plan, not a preview of it: what the pointer shows is what a release
+   writes, so the clash tint is information rather than a veto (§6.4). */
+.calendar-ghost {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border: 1px dashed var(--link-color);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--link-color) 18%, transparent);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.calendar-ghost-clash {
+  border-color: var(--tine-danger-color);
+  background: color-mix(in srgb, var(--tine-danger-color) 18%, transparent);
+}
+
+.calendar-clash-hint {
+  position: sticky;
+  top: 0;
+  color: var(--tine-danger-color);
+  font-size: 9px;
+  z-index: 3;
+}
+
+.calendar-day-target {
+  background: color-mix(in srgb, var(--link-color) 14%, transparent);
+}
+
+.calendar-band-target {
+  background: color-mix(in srgb, var(--link-color) 20%, transparent);
+}
+
+/* A resize edge is a real 44 px-class target on touch, and a thin line under a mouse
+   (§6.10's touch rule). */
+.calendar-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 5px;
+  cursor: ns-resize;
+}
+
+.calendar-resize-top {
+  top: 0;
+}
+
+.calendar-resize-bottom {
+  bottom: 0;
+}
+
+.calendar-item-grabbable {
+  cursor: grab;
+}
+
+/* The ⚑ tints green → amber → red as the deadline approaches (§6.9). */
+.calendar-deadline-far {
+  color: var(--text-muted);
+}
+
+.calendar-deadline-soon {
+  color: var(--tine-warning-color, var(--tine-danger-color));
+}
+
+.calendar-deadline-now,
+.calendar-deadline-overdue {
+  color: var(--tine-danger-color);
+}
+
+/* Quick-create (§3.7): a form inside the panel, never a floating box that can land off
+   the strip or out of a keyboard's reach. */
+.calendar-create {
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 6px;
+}
+
+.calendar-create-where {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.calendar-create-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.calendar-create-kind {
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  padding: 0 5px;
+}
+
+.calendar-create-kind-active {
+  background: var(--bg-tertiary);
+  font-weight: 600;
+}
+
+.calendar-create-title {
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  padding: 1px 4px;
+}
+
+.calendar-create-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.calendar-create-submit:disabled {
+  color: var(--text-muted);
+}
+
+.calendar-create-busy {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.calendar-failure {
+  color: var(--tine-danger-color);
+}

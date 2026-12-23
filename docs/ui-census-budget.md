@@ -73,6 +73,13 @@ journey (`scripts/e2e-*.mjs`), not here.
   meter and Compact — so no other surface moved: `menu.rsHeader` stays 4,
   `commands.registry` 133 and `commands.palette` 76, `settings.tabs` 11.
 
+- 2026-12-16, the LifeOS calendar panel (ADR 0083): `topbar.atRest` 14→15 for the
+  **Calendar** toggle beside the agent toggle — the same reasoning as 2026-12-08, since a
+  panel reachable only from a menu or a palette command is the discoverability problem a
+  topbar control answers. The panel is lazy (`src/calendar/`), and everything else the
+  change adds lives **inside** it — month stepping, the today jump, the grid and the chips
+  — so no other surface moved: `menu.rsHeader` stays 4, `sidebar.right.header` stays 2,
+  `commands.registry` and `commands.palette` unchanged.
 - 2026-11-01, GH #845 (Martin, 2026-11-01, D-20261101-MT: "a good idea and should also go in the beta"):
   `commands.registry` 131→132,
   `commands.palette` 74→75 and `settings.appearance.open` 28→29 for the requested **Toggle
