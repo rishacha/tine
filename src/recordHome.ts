@@ -1,10 +1,10 @@
-// A record's home (`.plans/lifeos.md` §2.4, ADR 0087): a block whose class declares
-// the timestamp (`at=date|datetime`) belongs in the journal page for that timestamp's
-// day — "records live on a real page; the tag table collects them, the block never
-// leaves its home". The tag table's add-row already creates the record in today's
-// journal; this is the other half: a timestamp set to ANOTHER day moves the one block
-// there. Never a second copy, never an automatic move of a block whose home is a
-// domain page (§2.4's inventory/loan/trip half).
+// A record's home (`.plans/lifeos.md` §2.4, ADR 0091): a block's place in time is one
+// fact — its **home day** — and the day page is the single physical home for every
+// timed ROOT block ("the journal is the time block"). A block whose own fact-time
+// names another day moves there (the ONE block, never a copy); a nested child keeps
+// its parent's page, and a plan-time (`scheduled`/`deadline`) never moves it — those
+// render as projections (ADR 0089). The fact-time anchors, in order, are the
+// class-typed `at` (ADR 0088), then `start`, then `date`.
 import { admitPageFile, blockProperty, blockWritable, emptyPage, moveBlock, pageByName, pageWritable, node as docNode } from "./document";
 import { bindingOwner } from "./owned";
 import { journalTitleForDate } from "./journal";
@@ -31,25 +31,44 @@ export function timestampDayTitle(raw: string): string | null {
   return journalTitleForDate(raw);
 }
 
-/** Move a record to the journal for its timestamp's day when that is not where it
- *  lives. Scope is deliberately narrow: the block must carry a class tag whose schema
- *  declares `at` as a date, hold a whole ISO timestamp, and ALREADY live in a journal
- *  — a block on a domain page keeps its home, and a record whose timestamp still names
- *  its own day does not move. The day's file is read before it is written, through the
- *  door capture and carry use (`admitPageFile`: the slot takes the file the name
- *  resolves to, or refuses when another file holds it with unsaved work), so a missing
- *  day is synthesized and an existing one is loaded — never clobbered. One guarded
- *  move, one undo step, and a toast, because a block leaving the page on screen is
- *  something the user must see. Returns whether the block moved. */
+/** The fact-time anchors a block's home day may come from, AFTER the class-typed
+ *  `at` (ADR 0091): a whole-ISO `start` (a span's first day), then a whole-ISO
+ *  `date`. `scheduled`/`deadline` are deliberately absent — they are plan-times,
+ *  shown as projections, and never move the block. */
+const FACT_TIME_ANCHORS = ["start", "date"] as const;
+
+/** The home day a block's fact-times name, given them in precedence order (`at`
+ *  first when the class types it, then `start`, then `date`): the first whole-ISO
+ *  value wins (ADR 0091). Null when the block carries no whole-ISO fact-time, and
+ *  then its home is the day it already lives on. Pure — the one reader shared by the
+ *  move and (later) the day view. */
+export function factDayTitle(orderedValues: readonly (string | null | undefined)[]): string | null {
+  for (const value of orderedValues) {
+    const day = timestampDayTitle(value ?? "");
+    if (day) return day;
+  }
+  return null;
+}
+
+/** Move a block to the journal for its own fact-time's day when that is not where
+ *  it lives (ADR 0091). Scope: a page ROOT carrying a whole-ISO fact-time — an `at`
+ *  as its class types it, or a `start`, or a `date`. A nested child keeps its
+ *  parent's page; a plan-time never moves it; a block already on that day does not
+ *  move. The day's file is read before it is written (`admitPageFile`: the slot takes
+ *  the file the name resolves to, or refuses when another file holds it with unsaved
+ *  work), so a missing day is synthesized and an existing one is loaded — never
+ *  clobbered. One guarded move, one undo step, and a toast, because a block leaving
+ *  the page on screen is something the user must see. Returns whether the block
+ *  moved. */
 export async function rehomeRecordToTimestampDay(id: string): Promise<boolean> {
   const node = docNode(id);
   if (!node) return false;
-  const key = recordTimestampKey(blockTagNames(id));
-  if (!key) return false;
-  const day = timestampDayTitle(blockProperty(id, key) ?? "");
+  // ADR 0091: only a page ROOT moves — a nested child stays with its parent.
+  if (node.parent !== null) return false;
+  const atKey = recordTimestampKey(blockTagNames(id));
+  const keys = atKey ? [atKey, ...FACT_TIME_ANCHORS] : [...FACT_TIME_ANCHORS];
+  const day = factDayTitle(keys.map((key) => blockProperty(id, key)));
   if (!day || day === node.page) return false;
-  // §2.4: a record on a domain page (inventory, loan, trip) is not re-homed by a column.
-  if (pageByName(node.page)?.kind !== "journal") return false;
   if (blockProperty(id, "id") === null && node.raw.trim() === "") return false;
   if (!blockWritable(id)) return false;
   const owner = bindingOwner();

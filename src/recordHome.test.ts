@@ -1,12 +1,13 @@
-// A record's home (`.plans/lifeos.md` §2.4, ADR 0087): the class declares the timestamp
-// (`at=datetime`), and setting it to another day moves the ONE block into that day's
-// journal — never a copy, and never a block whose home is a domain page.
+// A record's home (`.plans/lifeos.md` §2.4, ADR 0091): a block's place in time is one
+// fact — its home day — and the day is the single home for every timed ROOT block. A
+// block whose fact-time names another day moves there (never a copy); a nested child
+// keeps its parent's page, and a plan-time (`scheduled`/`deadline`) never moves it.
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { initParser } from "./render/parse";
 import { backend } from "./backend";
-import { loadFeed, pageByName, resetStore, node as docNode } from "./document";
+import { childIds, loadFeed, pageByName, resetStore, node as docNode } from "./document";
 import { bindTestHost } from "./document/host/wiring.test.support";
-import { recordTimestampKey, rehomeRecordToTimestampDay, timestampDayTitle } from "./recordHome";
+import { factDayTitle, recordTimestampKey, rehomeRecordToTimestampDay, timestampDayTitle } from "./recordHome";
 import { writeFieldVisibly } from "./sheet/fields";
 import { setToasts, toasts } from "./toasts";
 import { journalTitle, localCalendarDate } from "./journal";
@@ -20,8 +21,9 @@ const record = (
   raw: string,
   fields: [string, string][] = [],
   tags: string[] = [],
+  children: BlockDto[] = [],
 ): BlockDto => ({
-  id: `rh-${++serial}`, raw, collapsed: false, children: [],
+  id: `rh-${++serial}`, raw, collapsed: false, children,
   ...(fields.length ? { properties: fields } : {}),
   ...(tags.length ? { tags } : {}),
 });
@@ -115,13 +117,56 @@ it("re-homes the record when the timestamp is edited through the one field write
   expect(rawsOn("Dec 14th, 2026")).toEqual([]);
 });
 
-it("never moves a record whose home is a domain page (§2.4)", async () => {
+it("moves a domain-page record into its day too (ADR 0091 lifts the journal-only scope)", async () => {
+  // ADR 0091: the day is the single physical home for every timed root block, so a
+  // record on a domain page (inventory, loan, trip) re-homes just like a journal one.
   loadFeed([
     file("Expense", "page", [record("Expense")], EXPENSE_SCHEMA),
     file("Inventory", "page", [record("Bike #Expense\nat:: 2026-12-15 07:40:00", [["at", "2026-12-15 07:40:00"]], ["Expense"])]),
   ]);
   const id = pageByName("Inventory")!.roots[0];
-  expect(await rehomeRecordToTimestampDay(id)).toBe(false);
-  expect(rawsOn("Inventory")).toHaveLength(1);
+  expect(await rehomeRecordToTimestampDay(id)).toBe(true);
+  expect(rawsOn("Inventory")).toEqual([]);
+  expect(rawsOn(day15())).toContain("Bike #Expense\nat:: 2026-12-15 07:40:00");
+});
+
+it("never moves a nested child — it keeps its parent's page (ADR 0091)", async () => {
+  // A dated block nested under another block is part of the parent's record; it must
+  // not be ripped out to its own day. Only a page ROOT re-homes.
+  loadFeed([
+    file("Expense", "page", [record("Expense")], EXPENSE_SCHEMA),
+    file("Dec 14th, 2026", "journal", [
+      record("Trip #Trip\nstart:: 2026-12-14", [], ["Trip"], [
+        record("Fly out #Expense\nat:: 2026-12-15 06:00:00", [["at", "2026-12-15 06:00:00"]], ["Expense"]),
+      ]),
+    ]),
+  ]);
+  const tripId = pageByName("Dec 14th, 2026")!.roots[0];
+  const childId = childIds(tripId)[0];
+  expect(docNode(childId)?.parent).toBe(tripId);
+  expect(await rehomeRecordToTimestampDay(childId)).toBe(false);
+  expect(rawsOn(day15())).toEqual([]);
+});
+
+it("moves a root block whose fact-time is a span start or a date (ADR 0091)", async () => {
+  loadFeed([
+    file("Event", "page", [record("Event")], "tine.fields:: start=date;end=date"),
+    file("Planning", "page", [
+      record("Conference #Event\nstart:: 2026-12-16", [["start", "2026-12-16"]], ["Event"]),
+    ]),
+  ]);
+  const day16 = journalTitle(localCalendarDate(2026, 11, 16)!);
+  const id = pageByName("Planning")!.roots[0];
+  expect(await rehomeRecordToTimestampDay(id)).toBe(true);
+  expect(rawsOn("Planning")).toEqual([]);
+  expect(rawsOn(day16)).toContain("Conference #Event\nstart:: 2026-12-16");
+});
+
+it("reads the fact-day spine: at, then start, then date (ADR 0091)", () => {
+  // The first whole-ISO value wins; a non-date is skipped; none ⇒ no fact-day.
+  expect(factDayTitle([null, "2026-12-15", null])).toBe(day15());
+  expect(factDayTitle(["not a date", "2026-12-15"])).toBe(day15());
+  expect(factDayTitle([null, null, "2026-12-16 09:00:00"])).toBe(journalTitle(localCalendarDate(2026, 11, 16)!));
+  expect(factDayTitle([null, null, null])).toBeNull();
 });
 

@@ -1,6 +1,8 @@
 # 0088. A record's timestamp decides its journal home — by moving the one block
 
-- **Status:** Proposed (personal fork; not aimed upstream)
+- **Status:** Proposed (personal fork; not aimed upstream). **Broadened by
+  [0091](0091-the-journal-is-the-time-block.md)** — the day is now the single physical home
+  for every timed root block, not only a record already in a journal.
 - **Date:** 2026-12-15
 - **Relates to:** [0087](0087-tag-pages-own-their-colour-and-schema.md) (a tag page is its
   class's table), [0085](0085-series-model-never-auto-creates.md) (nothing is created
@@ -37,7 +39,10 @@ move the one block. The model is explicit — one block, one source of truth (§
   identically, and no control re-implements the rule.
 - **Scoped to journal-homed records.** A block on a domain page (inventory, loan, trip)
   keeps its home: only a record that already lives in a journal day re-homes to another
-  day.
+  day. **Amended by [0091](0091-the-journal-is-the-time-block.md):** this scope is lifted —
+  the day is the single physical home for every timed **root** block, so a domain-page
+  record re-homes too (a nested child stays with its parent). The anchor is generalized from
+  a class-typed `at` to the fact-day spine (`at` → `start` → `date` → created day).
 - **The day's real file is read before it is written** (`admitPageFile`, the door capture
   and carry already use): a missing day is synthesized from `emptyPage`, an existing one
   is loaded, and a page holding the name with unsaved work refuses the move instead of
@@ -61,5 +66,6 @@ move the one block. The model is explicit — one block, one source of truth (§
 - **Costs we accept.** Setting a timestamp is now a *moving* action, so a record can leave
   the page the user is looking at — mitigated by the toast and the single undo step; the
   move needs the target day to be loadable, and a conflicted or read-only target refuses
-  rather than half-moving. A record deliberately kept on a domain page is never re-homed
-  by a column; if that becomes wanted it is a separate, explicit gesture.
+  rather than half-moving. A record deliberately kept on a domain page is now re-homed by
+  [0091](0091-the-journal-is-the-time-block.md) — that *is* the explicit gesture — while a
+  nested child keeps its parent's page.

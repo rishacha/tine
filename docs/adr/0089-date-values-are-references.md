@@ -1,6 +1,8 @@
 # 0089. A date value is a reference to its day — the record keeps its home
 
-- **Status:** Proposed (personal fork; not aimed upstream)
+- **Status:** Proposed (personal fork; not aimed upstream). **Extended by
+  [0091](0091-the-journal-is-the-time-block.md)** — plan-times (`scheduled`/`deadline`) are
+  projections, and a day now lists its own timed records.
 - **Date:** 2026-12-15
 - **Relates to:** [0088](0088-record-timestamp-decides-the-journal-home.md) (the move half
   of the same promise), [0087](0087-tag-pages-own-their-colour-and-schema.md),
@@ -42,7 +44,9 @@ block is a Linked Reference of that day.** The block does not move.
 - **The day's *own* records stay content, not backlinks.** A block that lives on the day
   is excluded from that day's references (OG's self-page rule, kept), so "both places"
   holds for a record homed elsewhere. Whether a day should *also* list its own records is
-  a separate, later question.
+  a separate, later question. **Resolved by [0091](0091-the-journal-is-the-time-block.md):**
+  yes — with 0091 the day is the home of its timed records, and the untimed ones are the
+  Notes band of the same list.
 
 ## Consequences
 
