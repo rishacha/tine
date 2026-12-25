@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rawText } from "../i18n";
-import { bandEvents, calendarEvents, deadlineFlags, eventsByDay, mergeCalendarEvents, timedLanes, type CalendarSource } from "./collector";
+import { bandEvents, calendarEvents, deadlineFlags, eventsByDay, mergeCalendarEvents, pageDayEvents, timedLanes, type CalendarSource } from "./collector";
 import { dayKeyOfIso } from "./dates";
 import type { FormulaEvalRow } from "../sheet/formulaEval";
 
@@ -148,4 +148,37 @@ describe("calendar collector (phase 3.3–3.5)", () => {
     expect(timedLanes(events, day("2027-05-11")).map((lane) => lane.event.id)).toEqual(["m"]);
     expect(bandEvents(events, day("2027-05-14"))).toEqual([]);
   });
+  it("keeps a page's own block on the page when its date names another day (ADR 0091)", () => {
+    const today = day("2026-12-15");
+    const rows = [row("b1", "Tomorrow's thing", { properties: [["at", "2026-12-16 09:30"]] })];
+    const events = pageDayEvents(rows, today, SOURCE);
+    // Untimed on THIS day — a clock slot that is not its own would be a lie...
+    expect(events[0]).toMatchObject({ id: "b1", start: today, end: today, time: null, allDay: true });
+    // ...and it is in the Notes band rather than falling between the two zones and vanishing.
+    expect(bandEvents(events, today).map((e) => e.id)).toEqual(["b1"]);
+    expect(timedLanes(events, today)).toEqual([]);
+  });
+
+  it("keeps a member's own day and clock time when that date IS the page's day", () => {
+    const today = day("2026-12-15");
+    const events = pageDayEvents([row("b2", "Standup", { properties: [["at", "2026-12-15 09:30"]] })], today, SOURCE);
+    expect(events[0]).toMatchObject({ start: today, end: today, time: "09:30", allDay: false });
+    expect(timedLanes(events, today).map((lane) => lane.event.id)).toEqual(["b2"]);
+  });
+
+  it("keeps a span that covers the page's day a span, and homes one that misses it", () => {
+    const today = day("2026-12-15");
+    const covering = pageDayEvents([row("span", "Berlin", { properties: [["start", "2026-12-14"], ["end", "2026-12-16"]] })], today, SOURCE);
+    expect(covering[0]).toMatchObject({ start: day("2026-12-14"), end: day("2026-12-16") });
+    const missing = pageDayEvents([row("later", "Berlin", { properties: [["start", "2026-12-20"], ["end", "2026-12-22"]] })], today, SOURCE);
+    expect(missing[0]).toMatchObject({ start: today, end: today, allDay: true });
+  });
+
+  it("keeps an undated note as an untimed item on the page, and never invents a day", () => {
+    const today = day("2026-12-15");
+    const events = pageDayEvents([row("note", "Call the garage")], today, SOURCE);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ id: "note", start: today, end: today, allDay: true, time: null });
+  });
+
 });

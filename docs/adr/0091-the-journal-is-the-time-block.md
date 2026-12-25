@@ -37,10 +37,16 @@ second block.**
 ### The journal day page has four faces, one block list
 
 - **Outline** — the ordinary markdown list. This is the file and the source of truth.
-- **Day view** — the same blocks laid out on the day's clock. A projection; editing here
-  writes the ordinary properties through the one guarded save. This is the *editing* face:
-  a click on an empty slot starts a block, a click on a chip edits it, and its block list
-  sits below the grid.
+- **Day view** — the day's items laid out on the day's clock: the page's OWN blocks **and**
+  the graph's projections onto that day (a due ⚑, a span crossing it, a record dated today
+  but homed elsewhere — ADR 0088/0089), read through the same pipeline the Week/Month faces
+  and the sidebar panel use, so a day cannot disagree with the week it sits in. A projection;
+  editing here writes the ordinary properties through the one guarded save. This is the
+  *editing* face: a click on an empty slot starts a block, a click on a chip the page HOLDS
+  edits that block (its editor is the list below the grid), a chip projected from elsewhere
+  opens its block instead, and that list sits below the grid. A block the page holds whose
+  date names another day is drawn untimed (the Notes band) rather than dropped: membership
+  follows where the block IS, so the face and the Outline cannot disagree about it.
 - **Week view** / **Month view** — the graph's whole calendar on the page, **anchored at
   the page's own day**, read through the same pipeline the sidebar panel uses so the two
   cannot disagree. These are *overview* faces: their chips live on other days, so a chip
@@ -105,7 +111,8 @@ The same three answer every domain — no domain is special-cased (§1.3, §5):
    date/time) is homed on that day — ADR 0088's rule, generalized from a class-typed `at`.
 3. **Plan-times never move anything**: `scheduled` / `deadline` render as projections — a ⚑
    on the deadline day, an entry on the due day (ADR 0089). A task with a due date sits on
-   its created day; the due date *shows up* on its own day without a second block.
+   its created day; the due date *shows up* on its own day without a second block — on that
+   day's Day view and on the Week/Month faces alike.
 4. **A block becomes two blocks only in Instance mode** — a posted occurrence, a logged
    completion — and then the two are linked (`tine.series::`), never duplicated.
 5. **A span does not police a period.** A trip/conference spans (`start`→`end`): home on its
@@ -137,9 +144,10 @@ The Day view edits in place, with the sheet's established split between "open" a
   OG's `SCHEDULED:`/`DEADLINE:`, and the existing reference index — it round-trips to plain
   Logseq markdown and still saves through the one guarded transaction.
 - **Costs we accept.** Click semantics differ by face and are documented rather than uniform:
-  the **Day** face edits (a chip click edits, a modifier navigates, and the editor is the
-  block list below the grid), while **Week/Month** open a chip, because the block it names
-  lives on another day. A created-day home depends on ADR 0090's `created_at` (until then
+  the **Day** face edits (a chip click edits a block the page holds, a modifier navigates, and
+  the editor is the block list below the grid), while a chip the page does NOT hold — and
+  every **Week/Month** chip — opens its block, because it lives on another day. A created-day
+  home depends on ADR 0090's `created_at` (until then
   the fallback is "the page it was typed into"); and intermediate days of a span are drawn
   on the calendar but are not yet individually backlinked (a Phase-4 indexing item, the same
   family as recurrence expansion).

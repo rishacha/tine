@@ -1,13 +1,17 @@
-// The journal day page's calendar face (ADR 0091): the SAME blocks the Outline shows,
-// placed by their own times. A block with a clock time is on the hour line; an untimed
-// block (with or without a date) is in the all-day (Notes) band; and the page's own name
-// names the day, so the Day face and the Outline cannot disagree about membership.
+// The journal day page's calendar face (ADR 0091): the day's items — the SAME blocks the
+// Outline shows, PLUS the graph's projections onto that day (the pipeline the Week/Month
+// faces and the sidebar panel read) — placed by their own times. A block with a clock time is
+// on the hour line; an untimed block (with or without a date) is in the all-day (Notes) band;
+// and the page's own name names the day, so the Day face and the Outline cannot disagree
+// about membership, and the day cannot disagree with the week it sits in.
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { render } from "solid-js/web";
 import { initParser } from "../render/parse";
 import { resetStore, type FeedPage } from "../document";
 import { loadSingle } from "../document/workingSet";
-import { journalTitle, localCalendarDate } from "../journal";
+import { journalTitle, localCalendarDate, localDayKey } from "../journal";
+import { DEFAULT_CALENDAR_CONFIG } from "./config";
+import type { CalendarEvent } from "./collector";
 import { JournalDayCalendar } from "./JournalDayCalendar";
 
 const { openQueryResult } = vi.hoisted(() => ({ openQueryResult: vi.fn() }));
@@ -16,11 +20,37 @@ vi.mock("../components/QueryResultTask", async (importOriginal) => ({
   openQueryResult,
 }));
 
+// The graph-wide pipeline itself is the panel's business (mocked here, exactly as the
+// Week/Month face's test mocks it); what the Day face adds is the UNION with the page's own
+// blocks, and that union is what these tests pin.
+const state = vi.hoisted(() => ({ events: [] as unknown[], config: null as unknown }));
+vi.mock("./graphEvents", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./graphEvents")>()),
+  createGraphCalendar: () => ({
+    config: () => state.config,
+    settingsPage: () => null,
+    sources: () => [],
+    hidden: () => new Set<string>(),
+    toggleSource: () => {},
+    events: () => state.events as CalendarEvent[],
+    failed: () => null,
+  }),
+}));
+
 beforeAll(() => initParser());
 afterEach(() => {
   resetStore();
   document.body.innerHTML = "";
+  state.events = [];
 });
+
+const day = localDayKey(localCalendarDate(2026, 11, 15)!);
+state.config = DEFAULT_CALENDAR_CONFIG;
+const event = (id: string, start: number, time: string | null = null): CalendarEvent => ({
+  id, row: {} as CalendarEvent["row"], title: id, source: "s", tag: null, marker: null,
+  start, end: start, field: "at", endField: null, time, endTime: null, allDay: time === null, deadline: null,
+});
+const onGridOf = (root: ParentNode, id: string) => root.querySelector(`[data-calendar-column] [data-calendar-item='${id}']`);
 
 const dayName = () => journalTitle(localCalendarDate(2026, 11, 15)!);
 
@@ -82,3 +112,50 @@ it("edits on a plain chip click and navigates only with a modifier (ADR 0091)", 
   dispose();
   document.body.innerHTML = "";
 });
+
+it("draws the graph's projections onto the day, not only the page's own blocks (ADR 0091)", () => {
+  // A record dated today but homed on a domain page (the demo's train-ticket shape): the page
+  // holds none of it, yet the day it names must show it — the week face already does.
+  const page = loadDay([]);
+  state.events = [event("train", day, "07:40")];
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => <JournalDayCalendar page={page} roots={() => page.roots} />, root);
+  expect(onGridOf(root, "train")).not.toBeNull();
+  expect(root.querySelector("[data-calendar-band-day]")!.textContent).not.toContain("train");
+  dispose();
+});
+
+it("keeps ONE chip when the page and the graph both name the same block", () => {
+  const page = loadDay([{ id: "s", raw: "Standup\nat:: 2026-12-15 09:30", properties: [["at", "2026-12-15 09:30"]] }]);
+  state.events = [event("s", day, "09:30")];
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => <JournalDayCalendar page={page} roots={() => page.roots} />, root);
+  expect(root.querySelectorAll("[data-calendar-item='s']")).toHaveLength(1);
+  dispose();
+});
+
+it("keeps a page's own block whose date names ANOTHER day — the band, never dropped (ADR 0091)", () => {
+  const page = loadDay([{ id: "x", raw: "Tomorrow's thing\nat:: 2026-12-16 09:30", properties: [["at", "2026-12-16 09:30"]] }]);
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => <JournalDayCalendar page={page} roots={() => page.roots} />, root);
+  expect(root.querySelector("[data-calendar-band-day]")!.textContent).toContain("Tomorrow's thing");
+  expect(onGridOf(root, "x")).toBeNull();
+  dispose();
+});
+
+it("opens a projected chip, whose block lives on another page (ADR 0091)", () => {
+  const page = loadDay([]);
+  state.events = [event("train", day, "07:40")];
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => <JournalDayCalendar page={page} roots={() => page.roots} />, root);
+  const chip = onGridOf(root, "train") as HTMLElement;
+  openQueryResult.mockClear();
+  chip.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(openQueryResult).toHaveBeenCalledTimes(1);
+  dispose();
+});
+

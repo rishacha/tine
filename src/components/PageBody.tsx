@@ -8,8 +8,10 @@ import type { FeedPage } from "../document";
 import { journalFace, setJournalFace, type JournalFace } from "../calendar/journalView";
 
 // The calendar faces are their own lazy chunks (ADR 0091): loaded only when one is chosen,
-// so an ordinary Outline view pulls in no calendar code. The Day face keeps to the page's
-// own blocks and the query pipeline out of its chunk; Week/Month need the graph-wide events.
+// so an ordinary Outline view pulls in no calendar code. All three calendar faces read the
+// graph-wide events — the Day face so it can draw the day's projections too (a due ⚑, a
+// span, a record homed elsewhere), Week/Month for the whole period — so a day never
+// disagrees with the week it sits in.
 const JournalDayCalendar = lazy(() => import("../calendar/JournalDayCalendar").then((m) => ({ default: m.JournalDayCalendar })));
 const JournalCalendar = lazy(() => import("../calendar/JournalCalendar").then((m) => ({ default: m.JournalCalendar })));
 

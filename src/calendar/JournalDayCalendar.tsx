@@ -1,4 +1,4 @@
-import { createMemo, type JSX } from "solid-js";
+import { Show, createMemo, type JSX } from "solid-js";
 import { activeLocale, rawText, t } from "../i18n";
 import { openPage } from "../router";
 import { pushToast } from "../toasts";
@@ -7,8 +7,9 @@ import type { FeedPage } from "../document";
 import { openQueryResult } from "../components/QueryResultTask";
 import { BlockList } from "../components/BlockList";
 import { startEditing } from "../editorController";
-import { pageDayEvents, type CalendarEvent, type CalendarSource } from "./collector";
+import { pageDayEvents, eventsByDay, mergeCalendarEvents, type CalendarEvent, type CalendarSource } from "./collector";
 import { DEFAULT_CALENDAR_CONFIG } from "./config";
+import { createGraphCalendar } from "./graphEvents";
 import { CALENDAR_HOUR_PX, dayPageTitle, todayKey, type DayKey } from "./dates";
 import { commitTimeEdit } from "./gesture";
 import { createSlotBlock } from "./create";
@@ -16,27 +17,42 @@ import { WeekView } from "./WeekView";
 import type { DragPlan, Slot } from "./drag";
 import "./calendar.css";
 
-/** The journal day page's CALENDAR face (ADR 0091): the SAME blocks the Outline shows. Its
- *  events come from the page's OWN roots — the day is their home — not from a query, so the
- *  Day face and the Outline can never disagree about membership. It has two halves, one
- *  list: a **time grid** (timed blocks on their hour line, untimed ones in the all-day/Notes
- *  band, both draggable — a drop rewrites only the time property, §6.4) and, below it, the
- *  day's blocks as a **real editable outline**, so a day is both a schedule and a record.
- *  A click on an empty slot creates a block at that time and focuses its editor; a click on
- *  a chip edits that block's text in the list (a modifier navigates) — the calendar is where
- *  you type. Loaded lazily: an Outline view pulls in no calendar code. */
+/** The journal day page's CALENDAR face (ADR 0091): the day's items, one list. Its events are
+ *  the page's OWN roots — the day is their home, so the Day face and the Outline can never
+ *  disagree about membership — UNION the graph's projections onto that day (ADR 0088/0089),
+ *  read through the same `./graphEvents` pipeline the Week/Month faces and the sidebar panel
+ *  use, so a day cannot disagree with the week it sits in. One block is one chip either way
+ *  (`mergeCalendarEvents`). It has two halves, one list: a **time grid** (timed blocks on
+ *  their hour line, untimed ones in the all-day/Notes band, both draggable — a drop rewrites
+ *  only the time property, §6.4) and, below it, the day's blocks as a **real editable
+ *  outline**, so a day is both a schedule and a record. A click on an empty slot creates a
+ *  block at that time and focuses its editor; a click on a chip of THIS page edits that
+ *  block's text in the list (a modifier navigates), while a chip projected from elsewhere
+ *  opens its block, exactly as a Week/Month chip does. Loaded lazily: an Outline view pulls
+ *  in no calendar code. */
 export function JournalDayCalendar(props: { page: FeedPage; roots: () => readonly string[] }): JSX.Element {
+  // The graph's calendar, through the ONE pipeline the panel and the Week/Month faces read
+  // (`./graphEvents`), so the projections onto this day — a due ⚑, a span, a record dated
+  // today but homed elsewhere (ADR 0088/0089) — arrive under the same membership rules.
+  const calendar = createGraphCalendar();
   const day = createMemo<DayKey>(() => {
     const date = parseJournalTitle(props.page.name);
     return date ? localDayKey(date) : todayKey();
   });
-  const events = createMemo<CalendarEvent[]>(() => {
+  const pageIds = createMemo(() => new Set(props.roots()));
+  const ownEvents = createMemo<CalendarEvent[]>(() => {
     // Every row resolves to the page's own live block (`resolveResultRow` reads `node(id)`),
     // and the source label is the page's own name — user data, never a hardcoded string.
     // `pageDayEvents` keeps the page's undated notes (its own day is their home) rather than
     // dropping them the way a query row would.
     const source: CalendarSource = { id: "journal", label: rawText(props.page.name), query: "" };
     return pageDayEvents(props.roots().map((id) => ({ id, page: props.page.name, kind: "journal" as const })), day(), source);
+  });
+  // The page's own answer comes FIRST, so a block both halves name keeps the row this page
+  // holds — its live node, its own source label — and the merge drops the duplicate.
+  const events = createMemo<CalendarEvent[]>(() => {
+    const onDay = eventsByDay(calendar.events(), [day()]).get(day()) ?? [];
+    return mergeCalendarEvents([...ownEvents(), ...onDay]);
   });
   const config = DEFAULT_CALENDAR_CONFIG;
 
@@ -45,12 +61,13 @@ export function JournalDayCalendar(props: { page: FeedPage; roots: () => readonl
     // redraws the grid, so the ghost is never shown as truth.
     if (!commitTimeEdit(event, plan)) pushToast(t("calendar-write-refused"), "error");
   };
-  // A click on a chip EDITS that block (ADR 0091): its real editor opens in the list below,
-  // so the calendar is where you type. A modifier still navigates — a tab, the sidebar —
-  // which is the sheet's own click/edit split, INVERTED here because this is an editing
-  // surface, not a viewer.
+  // A click on a chip of THIS page EDITS that block (ADR 0091): its real editor opens in the
+  // list below, so the calendar is where you type. A modifier still navigates — a tab, the
+  // sidebar — which is the sheet's own click/edit split, INVERTED here because this is an
+  // editing surface, not a viewer. A projected chip names a block that lives on ANOTHER page,
+  // where no editor for it exists here, so it opens its block like a Week/Month chip.
   const openItem = (event: CalendarEvent, e: MouseEvent) => {
-    if (e.shiftKey || e.ctrlKey || e.metaKey) openQueryResult(event.row, e);
+    if (e.shiftKey || e.ctrlKey || e.metaKey || !pageIds().has(event.id)) openQueryResult(event.row, e);
     else startEditing(event.id, 0, null, "main");
   };
   const openDay = (key: DayKey) => openPage(dayPageTitle(key), "journal");
@@ -64,6 +81,10 @@ export function JournalDayCalendar(props: { page: FeedPage; roots: () => readonl
 
   return (
     <div class="journal-day-calendar" data-journal-day-calendar>
+      {/* A source that could not answer is SHOWN, never hidden (the pipeline's own rule). */}
+      <Show when={calendar.failed()}>
+        {(message) => <p class="calendar-failure">{t("calendar-source-failed", { message: message() })}</p>}
+      </Show>
       {/* The time grid is the calendar; the list below is the SAME blocks, editable, so a
           day is both a schedule and a record from one list (ADR 0091). */}
       <WeekView

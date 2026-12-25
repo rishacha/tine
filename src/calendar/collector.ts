@@ -153,9 +153,17 @@ export function calendarEvents(rows: readonly FormulaEvalRow[], source: Calendar
  *  keeps its own day and time (it is homed here, ADR 0088), and a block with NO date is
  *  still ON this day — that is its home — so it becomes an untimed (all-day) item for the
  *  Notes band rather than being dropped, which is what `calendarEvents` does for a query
- *  row. O(rows). */
+ *  row. A block the page holds whose date names ANOTHER day is drawn untimed on the page's
+ *  day for the same reason: the page is its home, the fact-day move (ADR 0088) is not a
+ *  load-time step, and the face must never disagree with the Outline about membership. O(rows). */
 export function pageDayEvents(rows: readonly FormulaEvalRow[], day: DayKey, source: CalendarSource): CalendarEvent[] {
-  const events = calendarEvents(rows, source);
+  const dated = calendarEvents(rows, source);
+  // Keep a member whose own day is one this page draws — the day itself, or a span covering
+  // it — and re-home the rest to an untimed mark on the page's day, so a block can never fall
+  // between the two zones and vanish (a date that names another day would otherwise be drawn
+  // on a column this face does not render).
+  const events = dated.map((event) =>
+    day >= event.start && day <= event.end ? event : { ...event, start: day, end: day, endField: null, time: null, endTime: null, allDay: true });
   const placed = new Set(events.map((event) => event.id));
   for (const row of rows) {
     if (placed.has(row.id)) continue;

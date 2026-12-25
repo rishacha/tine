@@ -34,15 +34,19 @@ every timed **root** block (a nested child keeps its parent's page).
 child keeps its parent's page) — and the journal **Day view**: an
 **Outline / Day / Week / Month** toggle
 on a single journal page (`src/components/PageBody.tsx` + `src/calendar/journalView.ts`),
-where the Day face (`src/calendar/JournalDayCalendar.tsx`) renders the page's OWN blocks
-via `pageDayEvents` (`src/calendar/collector.ts`) as ONE day of the week face — timed
-blocks on the hour line, untimed ones (with or without a date) in the **Notes** band —
-reusing the calendar's drag/resize. Below the grid the day's blocks render as a **real
-editable outline** (`BlockList`), and a click on an empty slot **creates a block at that
+where the Day face (`src/calendar/JournalDayCalendar.tsx`) renders the day's items as ONE
+day of the week face — the page's OWN blocks (`pageDayEvents`, `src/calendar/collector.ts`)
+**unioned with the graph's projections onto that day** (`eventsByDay` over the same
+`createGraphCalendar` pipeline the Week/Month faces read), one chip per block — timed blocks
+on the hour line, untimed ones (with or without a date, and a member whose date names
+another day) in the **Notes** band — reusing the calendar's drag/resize. Below the grid the
+day's blocks render as a **real editable outline** (`BlockList`), and a click on an empty
+slot **creates a block at that
 time and focuses its editor** (`createSlotBlock` / `slotBlockMarkdown`,
 `src/calendar/create.ts`) — no form, so the click truly starts typing. A click on a **chip**
-edits that block's text in the list (a modifier navigates), so the calendar is where you
-type. The calendar chunk loads only in a calendar face, and `wc -l Page.tsx` is unchanged
+the page holds edits that block's text in the list (a modifier navigates), so the calendar is
+where you type — a chip projected from elsewhere opens its block instead. The calendar chunk
+loads only in a calendar face, and `wc -l Page.tsx` is unchanged
 (the seam moved the outline render into `PageBody`).
 
 The **Week** and **Month** faces followed (`src/calendar/JournalCalendar.tsx`): the toggle
@@ -54,9 +58,10 @@ read the graph's events through **one** pipeline (`src/calendar/graphEvents.ts`,
 `createGraphCalendar`), which the sidebar `CalendarPane` now consumes too — so a month on a
 page and the same month in the sidebar cannot disagree, and the panel's duplicated
 config/query wiring is gone (the panel shrank 256 → 211 lines). A chip there **opens** its block rather
-than editing it: that block lives on another day, so the Day face is where its text is
-typed. `WeekView` now derives its column count from the days it draws (`--calendar-cols`),
-which also gives a weekends-off week five columns instead of seven with two blank ones.
+than editing it, because that block lives on another day; the Day face is where the text of a
+block the page HOLDS is typed (a chip it does not hold opens its block there too). `WeekView`
+now derives its column count from the days it draws (`--calendar-cols`), which also gives a
+weekends-off week five columns instead of seven with two blank ones.
 The face set (Day / Week / Month over journal `scheduled`/`deadline` plus custom queries)
 is the same shape the reference Logseq calendar plugins settled on — arrived at from the
 same plain-text data, with no plugin and no second store.
@@ -64,8 +69,13 @@ same plain-text data, with no plugin and no second store.
 **Still open:** the `created` tier is inert until ADR 0090 supplies `created_at`; a
 fact-time move fires from the `writeField` door (a pre-existing block re-homes when next
 edited, not on load — a reconcile pass is later); chips in Week/Month open their block
-rather than editing in place; and intermediate days of a span are drawn but not yet
-individually backlinked.
+rather than editing in place; intermediate days of a span are drawn but not yet
+individually backlinked; and the journal page's **agenda** (`TodaySections` → `agendaTql`,
+`src/ui.ts`) still asks for `scheduled`/`deadline` and renders only under TODAY's journal —
+so a record whose only date is `at::` can never appear in it (the core TQL vocabulary is
+`scheduled`/`deadline`/`created_at`/`last_modified_at`, with no `at`). That is exactly why a
+day's own records show on the Day face and in that day's Week/Month column while the agenda
+beside them stays empty.
 
 ---
 
