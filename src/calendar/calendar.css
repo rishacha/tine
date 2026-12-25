@@ -203,7 +203,9 @@
 .calendar-week-head,
 .calendar-band {
   display: grid;
-  grid-template-columns: 38px repeat(7, minmax(0, 1fr));
+  /* The column count is a variable so ONE day (the journal Day face, ADR 0091) fills the
+     width instead of reserving seven columns. Default 7 = an ordinary week. */
+  grid-template-columns: 38px repeat(var(--calendar-cols, 7), minmax(0, 1fr));
   gap: 1px;
 }
 
@@ -239,7 +241,7 @@
 
 .calendar-hours {
   display: grid;
-  grid-template-columns: 38px repeat(7, minmax(0, 1fr));
+  grid-template-columns: 38px repeat(var(--calendar-cols, 7), minmax(0, 1fr));
   gap: 1px;
   max-height: 420px;
   overflow-y: auto;
@@ -508,3 +510,52 @@
 .calendar-failure {
   color: var(--tine-danger-color);
 }
+
+/* The journal day page's calendar face (ADR 0091): the week face with ONE day. The column
+   count is `--calendar-cols` (see `.calendar-week-head`), so a single day fills the width
+   rather than leaving six empty columns; the hour scroller is taller than the panel's. */
+.journal-day-calendar {
+  --calendar-cols: 1;
+  max-width: 720px;
+  margin: 4px 0 12px;
+}
+
+.journal-day-calendar .calendar-hours {
+  max-height: 560px;
+}
+
+/* The day's blocks below the grid: a real editable outline of the SAME list (ADR 0091). */
+.journal-day-list {
+  margin-top: 10px;
+  border-top: 1px solid var(--border-color);
+  padding-top: 6px;
+}
+
+/* The journal day page's WEEK and MONTH faces (ADR 0091): the panel's own grid, drawn on
+   the page instead of in the sidebar and anchored at the page's own day. Loaded with the
+   Day face, so an Outline view still pulls in no calendar code. */
+.journal-calendar {
+  max-width: 900px;
+  margin: 4px 0 12px;
+}
+
+.journal-calendar .calendar-hours {
+  max-height: 640px;
+}
+
+/* "You are here" (ADR 0091): the page's own day, ringed in whichever grid is showing. It is
+   drawn only while that day is on screen, so stepping to another period simply fades it out
+   rather than following the visitor. */
+.calendar-day-focus {
+  box-shadow: inset 0 0 0 2px var(--accent, var(--border-color));
+}
+
+.calendar-week-day-focus {
+  color: var(--accent, var(--text-primary));
+  font-weight: 600;
+}
+
+.calendar-hour-column-focus {
+  background: color-mix(in srgb, var(--accent, transparent) 6%, transparent);
+}
+

@@ -22,6 +22,9 @@ export function WeekView(props: {
   locale: string;
   /** Today, the reference the ⚑ tints count from. */
   today: DayKey;
+  /** A day to mark as "you are here" — a journal page's own day when its Week face is shown
+   *  (ADR 0091). Absent for the sidebar panel, which has no page to anchor to. */
+  focus?: DayKey;
   /** How many days before a deadline the flag turns urgent, then due. */
   tint: { soonDays: number; nowDays: number };
   snapMinutes: number;
@@ -113,12 +116,21 @@ export function WeekView(props: {
   };
 
   return (
-    <div class="calendar-week" data-calendar-week style={{ "--calendar-hour": `${CALENDAR_HOUR_PX}px` }}>
+    // `--calendar-cols` is the column count the head and the hour scroller share, derived
+    // from the days actually drawn: a week with weekends off has five columns, not seven
+    // with two blank ones, and the single-day face has one that fills the width.
+    <div class="calendar-week" data-calendar-week style={{ "--calendar-hour": `${CALENDAR_HOUR_PX}px`, "--calendar-cols": `${Math.max(1, props.days.length)}` }}>
       <div class="calendar-week-head">
         <div class="calendar-week-gutter" />
         <For each={props.days}>
           {(day) => (
-            <button type="button" class="calendar-week-day" data-calendar-week-day={day} onClick={() => props.onOpenDay(day)}>
+            <button
+              type="button"
+              class="calendar-week-day"
+              classList={{ "calendar-week-day-focus": props.focus !== undefined && day === props.focus }}
+              data-calendar-week-day={day}
+              onClick={() => props.onOpenDay(day)}
+            >
               {dayTitle(day, props.locale)}
             </button>
           )}
@@ -154,7 +166,12 @@ export function WeekView(props: {
         </div>
         <For each={columns()}>
           {(column) => (
-            <div class="calendar-hour-column" data-calendar-column={column.day} onClick={createAt}>
+            <div
+              class="calendar-hour-column"
+              classList={{ "calendar-hour-column-focus": props.focus !== undefined && column.day === props.focus }}
+              data-calendar-column={column.day}
+              onClick={createAt}
+            >
               <For each={HOURS}>{(hour) => <div class="calendar-hour-line" data-calendar-hour={hour} />}</For>
               <For each={column.lanes}>
                 {(lane) => (

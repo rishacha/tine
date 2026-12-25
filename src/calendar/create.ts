@@ -54,3 +54,22 @@ export async function createCalendarBlock(title: string, kind: QuickCreateKind, 
   });
   return written && created;
 }
+
+/** The markdown for a click-to-type slot (ADR 0091): an EMPTY outline bullet plus the
+ *  record's own `at::` timestamp — the block the user types their text into. No title is
+ *  invented, and the timestamp is written as MARKDOWN (never a property write), the same
+ *  shape quick-create uses. */
+export function slotBlockMarkdown(day: DayKey, minutes: number | null): string {
+  const timestamp = minutes === null ? localIsoOf(day) : `${localIsoOf(day)} ${minutesToTimeText(minutes)}`;
+  return `- \n  at:: ${timestamp}\n`;
+}
+
+/** Create an EMPTY block at a slot — the click-to-type path (ADR 0091: "click a time slot,
+ *  start editing"). Written through the same single capture writer quick-create uses, so no
+ *  new write path. Returns the new block's id (so the caller focuses its editor), or null
+ *  when the day's page refused the write. */
+export async function createSlotBlock(slot: Slot): Promise<string | null> {
+  const ids: string[] = [];
+  const written = await appendToJournalDay(dayPageTitle(slot.day), slotBlockMarkdown(slot.day, slot.minutes), async () => true, (created) => ids.push(...created));
+  return written && ids.length > 0 ? ids[0] : null;
+}

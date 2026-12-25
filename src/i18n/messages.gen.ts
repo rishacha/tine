@@ -1409,6 +1409,11 @@ export interface MessageArgs {
   "journal-conflict-file-row-save": {};
   "journal-conflict-file-row-show-this-file-s-contents": {};
   "journal-conflict-file-row-trash": {};
+  "journal-face-day": {};
+  "journal-face-label": {};
+  "journal-face-month": {};
+  "journal-face-outline": {};
+  "journal-face-week": {};
   "journal-filename-panel-confirmation": { "count": number };
   "journal-filename-panel-couldn-t-list-journal-files-to-rename": { "error": string | number };
   "journal-filename-panel-couldn-t-rename-them": { "error": string | number };

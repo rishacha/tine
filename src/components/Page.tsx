@@ -1,7 +1,7 @@
 import { PageIcon } from "./PageIcon";
 import { pageIcon } from "../pageIconBatch";
 import { Rich } from "../i18n/Rich";
-import { BlockList } from "./BlockList";
+import { PageBody } from "./PageBody";
 import { t, msg } from "../i18n";
 import { reportUiFailure, reportUnreadableFiles } from "../uiFailure";
 import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, untrack, useContext, type JSX } from "solid-js";
@@ -65,7 +65,7 @@ import { revealCommentMarginFor } from "../commentMargin";
 import { createMarginSurface } from "./MarginColumn";
 import { MarginContext } from "./marginContext";
 import { JournalFeedDays } from "./JournalFeedDays";
-import { SeenHeader, SeenRemoved, SeenRows } from "../seen/SeenHeader";
+import { SeenHeader } from "../seen/SeenHeader";
 import { createPageSeen } from "../seen/pageSeen";
 import { markSeenOnLeave } from "../seen/leave";
 
@@ -1322,7 +1322,7 @@ function PageSection(props: { page: FeedPage; seen?: boolean; children?: JSX.Ele
             </div>
           )}
         </Show>
-        <SeenRows seen={seen}><SeenRemoved first={null} /><BlockList ids={rootsToRender()} /></SeenRows>
+        <PageBody page={props.page} seen={seen} isSingle={props.seen === true} roots={rootsToRender} />
       </div>
       </MarginContext.Provider>
       <margin.Column />

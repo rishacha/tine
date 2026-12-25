@@ -2,7 +2,7 @@
 // The write itself goes through the document layer's own capture writer (covered by the
 // store's capture tests), so what is worth pinning here is the SHAPE of what gets written.
 import { describe, expect, it } from "vitest";
-import { QUICK_CREATE_KINDS, cleanTitle, quickCreateMarkdown } from "./create";
+import { QUICK_CREATE_KINDS, cleanTitle, quickCreateMarkdown, slotBlockMarkdown } from "./create";
 import { dayKeyOfIso, type DayKey } from "./dates";
 
 const day = (iso: string): DayKey => dayKeyOfIso(iso)!;
@@ -34,5 +34,12 @@ describe("quick-create (phase 3.7)", () => {
     expect(cleanTitle("# heading")).toBe("heading");
     expect(cleanTitle("   ")).toBeNull();
     expect(quickCreateMarkdown("  ", "task", day("2026-12-14"), null)).toBeNull();
+  });
+
+  it("writes an EMPTY bullet plus its timestamp for the click-to-type slot (ADR 0091)", () => {
+    // No title is invented: the block exists with only its `at::`, and the user types the
+    // text once the editor is focused.
+    expect(slotBlockMarkdown(day("2026-12-15"), 570)).toBe("- \n  at:: 2026-12-15 09:30\n");
+    expect(slotBlockMarkdown(day("2026-12-15"), null)).toBe("- \n  at:: 2026-12-15\n");
   });
 });

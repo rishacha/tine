@@ -149,6 +149,37 @@ export function calendarEvents(rows: readonly FormulaEvalRow[], source: Calendar
   return out;
 }
 
+/** The events a DAY PAGE's own blocks contribute (ADR 0091): a block with a fact-time
+ *  keeps its own day and time (it is homed here, ADR 0088), and a block with NO date is
+ *  still ON this day — that is its home — so it becomes an untimed (all-day) item for the
+ *  Notes band rather than being dropped, which is what `calendarEvents` does for a query
+ *  row. O(rows). */
+export function pageDayEvents(rows: readonly FormulaEvalRow[], day: DayKey, source: CalendarSource): CalendarEvent[] {
+  const events = calendarEvents(rows, source);
+  const placed = new Set(events.map((event) => event.id));
+  for (const row of rows) {
+    if (placed.has(row.id)) continue;
+    const facets = recordFacets(row);
+    events.push({
+      id: row.id,
+      row,
+      title: tableRowTitle(row),
+      source: source.id,
+      tag: facets?.tags[0] ?? null,
+      marker: facets?.marker ?? null,
+      start: day,
+      end: day,
+      field: "at",
+      endField: null,
+      time: null,
+      endTime: null,
+      allDay: true,
+      deadline: null,
+    });
+  }
+  return events;
+}
+
 /** Merge the sources' items into one list: one entry per block (the first source to
  *  name it wins, so a task also tagged `#Expense` is not drawn twice), sorted by day and
  *  then by title, so a month view's chips are in a stable order. O(items log items). */

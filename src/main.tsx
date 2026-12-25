@@ -39,6 +39,7 @@ import "./styles/touchGestures.css"; // after app.css: its .sel-toolbar-mobile o
 import "./styles/topbar.css";
 import "./styles/readiness.css";
 import "./styles/sheetLinks.css"; // a sheet cell's links: tag chips and the `page` column
+import "./styles/journalFace.css"; // the journal day page's face toggle (ADR 0091)
 import "./styles/themePresentation.css";
 import "./styles/pdf-workspace.css";
 import "./styles/settingsControls.css";

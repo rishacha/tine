@@ -20,6 +20,9 @@ export function MonthView(props: {
   weekStart?: WeekStart;
   /** Today, the reference the ⚑ tints count from. */
   today: DayKey;
+  /** A day to mark as "you are here" — a journal page's own day when its Month face is
+   *  shown (ADR 0091). Absent for the sidebar panel, which has no page to anchor to. */
+  focus?: DayKey;
   /** How many days before a deadline the flag turns urgent, then due. */
   tint: { soonDays: number; nowDays: number };
   onOpenDay: (key: DayKey) => void;
@@ -74,6 +77,7 @@ export function MonthView(props: {
             classList={{
               "calendar-day-out": !cell.inMonth,
               "calendar-day-today": cell.today,
+              "calendar-day-focus": props.focus !== undefined && cell.key === props.focus,
               "calendar-day-target": ghostCovers(cell.key),
             }}
             role="gridcell"

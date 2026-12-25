@@ -36,6 +36,11 @@ const REQUIRED_SEAMS: Array<{ file: string; component: string }> = [
   { file: "src/components/Page.tsx", component: "PageConflictPanel" },
   { file: "src/components/RightSidebar.tsx", component: "LinkedReferences" },
   { file: "src/components/RightSidebar.tsx", component: "UnlinkedReferences" },
+  // The journal day page's calendar faces own their failures the same way (ADR 0091): a
+  // broken day, or a source query that cannot answer, costs that face — never the outline
+  // the page is really about.
+  { file: "src/components/PageBody.tsx", component: "JournalDayCalendar" },
+  { file: "src/components/PageBody.tsx", component: "JournalCalendar" },
 ];
 
 const BOUNDARY = "FailureBoundary";

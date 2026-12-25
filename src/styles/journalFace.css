@@ -1,0 +1,35 @@
+/* The journal day page's four faces (ADR 0091): the Outline / Day / Week / Month toggle.
+   It sits above the blocks in EVERY face — so a calendar face stays one click away — and is
+   styled here rather than in app.css (at its baseline) or the calendar chunk (which loads
+   only in a calendar face), the same reason `sheetLinks.css` exists. */
+
+.journal-face {
+  display: inline-flex;
+  gap: 2px;
+  margin: 0 0 8px;
+  padding: 2px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+
+.journal-face-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 2px 10px;
+  border-radius: 4px;
+  opacity: 0.7;
+}
+
+.journal-face-btn:hover {
+  opacity: 1;
+}
+
+.journal-face-active {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  opacity: 1;
+  font-weight: 600;
+}
