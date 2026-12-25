@@ -21,7 +21,7 @@ const day = (iso: string) => dayKeyOfIso(iso)!;
 // 2026-12-14 is a Monday, so this is the week Dec 14 – 20.
 const WEEK: DayKey[] = weekDays(day("2026-12-16"), 1);
 
-function event(id: string, title: string, iso: string, extra: { tag?: string | null; time?: string | null; endTime?: string | null; end?: string; deadline?: string } = {}): CalendarEvent {
+function event(id: string, title: string, iso: string, extra: { tag?: string | null; time?: string | null; endTime?: string | null; end?: string; deadline?: string; deadlineTime?: string | null } = {}): CalendarEvent {
   const start = day(iso);
   const end = extra.end ? day(extra.end) : start;
   return {
@@ -38,6 +38,7 @@ function event(id: string, title: string, iso: string, extra: { tag?: string | n
     field: "at",
     endField: (extra.end ? "end" : null) as CalendarSpanField | null,
     deadline: extra.deadline ? day(extra.deadline) : null,
+    deadlineTime: extra.deadlineTime ?? null,
     row: { id, page: "Journal" } as FormulaEvalRow,
   };
 }
@@ -256,6 +257,33 @@ it("opens the day's page from its head, and the block from its bar or its flag",
   (column(root, "2026-12-15").querySelector("[data-calendar-deadline='t']") as HTMLElement).click();
   expect(days).toEqual([day("2026-12-14")]);
   expect(items).toEqual(["t", "t"]);
+  dispose();
+});
+
+
+it("draws the item on its DUE day too, at the deadline's own time (ADR 0091)", () => {
+  const { root, dispose } = mount([event("t", "File taxes", "2026-12-14", { time: "09:30", deadline: "2026-12-18", deadlineTime: "14:30" })]);
+  // Its own day keeps the plan's bar, grabbable as always...
+  const own = column(root, "2026-12-14").querySelector("[data-calendar-item='t']") as HTMLElement;
+  expect(own).not.toBeNull();
+  expect(own.classList.contains("calendar-item-grabbable")).toBe(true);
+  // ...and the due day shows the SAME block as a projection: a bar at the deadline's time.
+  const due = column(root, "2026-12-18").querySelector("[data-calendar-item='t']") as HTMLElement;
+  expect(due).not.toBeNull();
+  // A due mark carries the deadline, not the block's own plan, so it is never grabbable (§6.4).
+  expect(due.classList.contains("calendar-item-grabbable")).toBe(false);
+  // The ⚑ is still its own answer on that day.
+  expect(column(root, "2026-12-18").querySelector("[data-calendar-deadline='t']")).not.toBeNull();
+  dispose();
+});
+
+it("puts a due day with no clock time in the Notes band, ungrabable", () => {
+  const { root, dispose } = mount([event("t", "File taxes", "2026-12-14", { deadline: "2026-12-18" })]);
+  const chip = bandDay(root, "2026-12-18").querySelector("[data-calendar-item='t']") as HTMLElement;
+  expect(chip).not.toBeNull();
+  expect(chip.classList.contains("calendar-item-grabbable")).toBe(false);
+  // The due day's mark is in the band, never on its hour line.
+  expect(column(root, "2026-12-18").querySelector("[data-calendar-item='t']")).toBeNull();
   dispose();
 });
 

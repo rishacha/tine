@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rawText } from "../i18n";
-import { bandEvents, calendarEvents, deadlineFlags, eventsByDay, mergeCalendarEvents, pageDayEvents, timedLanes, type CalendarSource } from "./collector";
+import { bandEvents, calendarEvents, deadlineFlags, eventsByDay, mergeCalendarEvents, pageDayEvents, timedLanes, appearsOn, dueOnly, type CalendarSource } from "./collector";
 import { dayKeyOfIso } from "./dates";
 import type { FormulaEvalRow } from "../sheet/formulaEval";
 
@@ -181,4 +181,42 @@ describe("calendar collector (phase 3.3–3.5)", () => {
     expect(events[0]).toMatchObject({ id: "note", start: today, end: today, allDay: true, time: null });
   });
 
+  it("shows the item on the day it is DUE, not only a ⚑ (ADR 0091)", () => {
+    const due = day("2026-12-26");
+    const [event] = calendarEvents([row("t", "File taxes", { scheduled: "2026-12-25 Thu 09:00", deadline: "2026-12-26 Fri 14:30" })], SOURCE);
+    // The block's own day is the scheduled one; the due day is a second APPEARANCE of the one
+    // block, drawn at the time the deadline itself names.
+    expect(event).toMatchObject({ start: day("2026-12-25"), deadline: due, deadlineTime: "14:30" });
+    expect(eventsByDay([event], [due]).get(due)!.map((e) => e.id)).toEqual(["t"]);
+    expect(timedLanes([event], due)).toHaveLength(1);
+    expect(timedLanes([event], due)[0]).toMatchObject({ from: 870, to: 900, open: true });
+    // Never both: the due day's mark is on the hour line, not in the band.
+    expect(bandEvents([event], due)).toEqual([]);
+    // The ⚑ remains its own answer on that day.
+    expect(deadlineFlags([event], due).map((e) => e.id)).toEqual(["t"]);
+  });
+
+  it("puts a due day with no clock time in the Notes band", () => {
+    const due = day("2026-12-26");
+    const [event] = calendarEvents([row("t", "File taxes", { scheduled: "2026-12-25 Thu 09:00", deadline: "2026-12-26 Fri" })], SOURCE);
+    expect(timedLanes([event], due)).toEqual([]);
+    expect(bandEvents([event], due).map((e) => e.id)).toEqual(["t"]);
+  });
+
+  it("draws an item once on its own day, even when that day is also its due day", () => {
+    const own = day("2026-12-26");
+    const [event] = calendarEvents([row("t", "File taxes", { deadline: "2026-12-26 Fri 14:30" })], SOURCE);
+    expect(event.start).toBe(own);
+    expect(bandEvents([event], own)).toEqual([]);
+    expect(timedLanes([event], own)).toHaveLength(1);
+    expect(appearsOn(event, own)).toBe(true);
+    expect(dueOnly(event, own)).toBe(false);
+  });
+
+  it("marks a day the block is only due on as due-only, so no chip there is grabbed (§6.4)", () => {
+    const [event] = calendarEvents([row("t", "File taxes", { scheduled: "2026-12-25 Thu 09:00", deadline: "2026-12-26 Fri 14:30" })], SOURCE);
+    expect(dueOnly(event, day("2026-12-26"))).toBe(true);
+    expect(dueOnly(event, day("2026-12-25"))).toBe(false);
+    expect(appearsOn(event, day("2026-12-27"))).toBe(false);
+  });
 });

@@ -39,7 +39,7 @@ const dayKey = () => localDayKey(DAY);
 const page = (): FeedPage => ({ name: journalTitle(DAY), kind: "journal" } as FeedPage);
 const event = (id: string, start: number, time: string | null = null): CalendarEvent => ({
   id, row: {} as CalendarEvent["row"], title: id, source: "s", tag: null, marker: null,
-  start, end: start, field: "at", endField: null, time, endTime: null, allDay: time === null, deadline: null,
+  start, end: start, field: "at", endField: null, time, endTime: null, allDay: time === null, deadline: null, deadlineTime: null,
 });
 const mount = (face: "week" | "month") => {
   state.config = DEFAULT_CALENDAR_CONFIG;

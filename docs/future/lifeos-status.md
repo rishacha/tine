@@ -39,11 +39,13 @@ day of the week face — the page's OWN blocks (`pageDayEvents`, `src/calendar/c
 **unioned with the graph's projections onto that day** (`eventsByDay` over the same
 `createGraphCalendar` pipeline the Week/Month faces read), one chip per block — timed blocks
 on the hour line, untimed ones (with or without a date, and a member whose date names
-another day) in the **Notes** band — reusing the calendar's drag/resize. Below the grid the
-day's blocks render as a **real editable outline** (`BlockList`), and a click on an empty
-slot **creates a block at that
-time and focuses its editor** (`createSlotBlock` / `slotBlockMarkdown`,
-`src/calendar/create.ts`) — no form, so the click truly starts typing. A click on a **chip**
+another day) in the **Notes** band — reusing the calendar's drag/resize. A block that is
+**due** on a day is drawn there too, as the projection it is: a bar at the deadline's own
+time, else an untimed mark — never grabbed, since a drag there would rewrite the plan. Below
+the grid the day's blocks render as a **real editable outline** (`BlockList`), and a click on an
+empty slot **creates a block at that time and focuses its editor** (`createSlotBlock` /
+`slotBlockMarkdown`, `src/calendar/create.ts`) — no form, so the click truly starts typing. A
+click on a **chip**
 the page holds edits that block's text in the list (a modifier navigates), so the calendar is
 where you type — a chip projected from elsewhere opens its block instead. The calendar chunk
 loads only in a calendar face, and `wc -l Page.tsx` is unchanged

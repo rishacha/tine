@@ -132,6 +132,10 @@ The Day view edits in place, with the sheet's established split between "open" a
 - **Editing the time** (popup or sidebar) is one minimal `at::` write: a new *hour* re-slots
   within the day; a new *day* re-homes the block (ADR 0088). No new write path.
 - **Adding / removing a time** crosses the timed ↔ Notes boundary (§6.4's gesture).
+- **A due mark is not an editor.** The mark a day shows because the block is DUE there carries
+  the deadline, not the block's plan: a bar at the deadline's own time, or an untimed mark in
+  the Notes band. It opens its block like any other projection and is **never grabbed** — a
+  drag there would rewrite the wrong date. The deadline is edited on the block itself.
 
 ## Consequences
 

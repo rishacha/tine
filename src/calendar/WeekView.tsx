@@ -1,7 +1,7 @@
 import { For, Show, createMemo, type JSX } from "solid-js";
 import { t } from "../i18n";
 import { CalendarItem } from "./CalendarItem";
-import { OPEN_ITEM_MINUTES, bandEvents, deadlineFlags, timedLanes, type CalendarEvent, type TimedLane } from "./collector";
+import { OPEN_ITEM_MINUTES, bandEvents, deadlineFlags, dueOnly, timedLanes, type CalendarEvent, type TimedLane } from "./collector";
 import { deadlineUrgency, type DeadlineUrgency } from "./config";
 import type { DragPlan, Slot } from "./drag";
 import { weekSlotAt } from "./drag";
@@ -151,7 +151,10 @@ export function WeekView(props: {
                   <CalendarItem
                     event={event}
                     onOpen={openItem}
-                    onGrab={(e) => gesture.grab(event, "move", e)}
+                    // A day the block is only DUE on carries the deadline, not the block's own
+                    // plan: a move here would rewrite the wrong date, so the mark is not grabbable
+                    // (§6.4 — the deadline is edited on the block).
+                    onGrab={dueOnly(event, column.day) ? undefined : (e) => gesture.grab(event, "move", e)}
                     onResize={event.end > event.start ? (edge, e) => gesture.grab(event, edge, e) : undefined}
                   />
                 )}
@@ -179,8 +182,10 @@ export function WeekView(props: {
                     event={lane.event}
                     onOpen={openItem}
                     timed={place(lane)}
-                    onGrab={(e) => gesture.grab(lane.event, "move", e)}
-                    onResize={(edge, e) => gesture.grab(lane.event, edge, e)}
+                    // A bar on the day the block is DUE is the deadline's projection, so it is
+                    // neither grabbable nor resizable here (the deadline's own chip edits it).
+                    onGrab={dueOnly(lane.event, column.day) ? undefined : (e) => gesture.grab(lane.event, "move", e)}
+                    onResize={dueOnly(lane.event, column.day) ? undefined : (edge, e) => gesture.grab(lane.event, edge, e)}
                   />
                 )}
               </For>

@@ -1,7 +1,7 @@
 import { For, Show, createMemo, type JSX } from "solid-js";
 import { t } from "../i18n";
 import { CalendarItem } from "./CalendarItem";
-import { deadlineFlags, eventsByDay, type CalendarEvent } from "./collector";
+import { deadlineFlags, dueOnly, eventsByDay, type CalendarEvent } from "./collector";
 import { deadlineUrgency, type DeadlineUrgency } from "./config";
 import { monthSlotAt, type DragPlan, type Slot } from "./drag";
 import { createCalendarGesture } from "./gesture";
@@ -119,7 +119,9 @@ export function MonthView(props: {
                   <CalendarItem
                     event={event}
                     onOpen={openItem}
-                    onGrab={(e) => gesture.grab(event, "move", e)}
+                    // A cell that shows the block only because it is DUE there carries the
+                    // deadline: not grabbable, so a drag never rewrites the wrong date (§6.4).
+                    onGrab={dueOnly(event, cell.key) ? undefined : (e) => gesture.grab(event, "move", e)}
                     onResize={event.end > event.start ? (edge, e) => gesture.grab(event, edge, e) : undefined}
                   />
                 )}

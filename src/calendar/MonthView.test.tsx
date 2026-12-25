@@ -21,7 +21,7 @@ afterEach(() => {
 const day = (iso: string) => dayKeyOfIso(iso)!;
 const DEC = { year: 2026, month: 11 };
 
-function event(id: string, title: string, iso: string, extra: { tag?: string | null; end?: string; deadline?: string; time?: string | null } = {}): CalendarEvent {
+function event(id: string, title: string, iso: string, extra: { tag?: string | null; end?: string; deadline?: string; deadlineTime?: string | null; time?: string | null } = {}): CalendarEvent {
   return {
     id,
     title,
@@ -36,6 +36,7 @@ function event(id: string, title: string, iso: string, extra: { tag?: string | n
     field: "at",
     endField: (extra.end ? "end" : null) as CalendarSpanField | null,
     deadline: extra.deadline ? day(extra.deadline) : null,
+    deadlineTime: extra.deadlineTime ?? null,
     row: { id, page: "Journal" } as FormulaEvalRow,
   };
 }

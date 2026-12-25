@@ -48,7 +48,7 @@ const day = localDayKey(localCalendarDate(2026, 11, 15)!);
 state.config = DEFAULT_CALENDAR_CONFIG;
 const event = (id: string, start: number, time: string | null = null): CalendarEvent => ({
   id, row: {} as CalendarEvent["row"], title: id, source: "s", tag: null, marker: null,
-  start, end: start, field: "at", endField: null, time, endTime: null, allDay: time === null, deadline: null,
+  start, end: start, field: "at", endField: null, time, endTime: null, allDay: time === null, deadline: null, deadlineTime: null,
 });
 const onGridOf = (root: ParentNode, id: string) => root.querySelector(`[data-calendar-column] [data-calendar-item='${id}']`);
 

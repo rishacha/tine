@@ -53,6 +53,9 @@ export interface CalendarEvent {
   time: string | null;
   /** The time on the LAST day, when the record names one. */
   endTime: string | null;
+  /** `"HH:MM"` recorded on the DEADLINE, when it names one: what a bar on the *due* day is
+   *  drawn at, since the due date is a projection that shows up there (§6.9, ADR 0091). */
+  deadlineTime: string | null;
   /** A bare date with no time: shown in the all-day band, never on an hour line. */
   allDay: boolean;
   /** The `DEADLINE:`/`deadline::` day, drawn as its own ⚑ flag even when the item's own
@@ -119,6 +122,13 @@ function deadlineOf(facets: ReturnType<typeof recordFacets>): DayKey | null {
   return dayTimeOfIso(facets.deadline ?? new Map(facets.properties).get("deadline"))?.day ?? null;
 }
 
+/** The clock time on that same deadline — the due day's bar time. Null when the deadline
+ *  names none, so the due day falls back to an untimed mark in the Notes band. */
+function deadlineTimeOf(facets: ReturnType<typeof recordFacets>): string | null {
+  if (!facets) return null;
+  return dayTimeOfIso(facets.deadline ?? new Map(facets.properties).get("deadline"))?.time ?? null;
+}
+
 /** The items one source contributes: every row that names a day. A row with no date is
  *  NOT on the calendar — the collector never invents a day (the same honesty rule as
  *  §5.20's missing band). O(rows). */
@@ -144,6 +154,7 @@ export function calendarEvents(rows: readonly FormulaEvalRow[], source: Calendar
       endTime: span.endTime,
       allDay: start.time === null,
       deadline: deadlineOf(facets),
+      deadlineTime: deadlineTimeOf(facets),
     });
   }
   return out;
@@ -162,8 +173,13 @@ export function pageDayEvents(rows: readonly FormulaEvalRow[], day: DayKey, sour
   // it — and re-home the rest to an untimed mark on the page's day, so a block can never fall
   // between the two zones and vanish (a date that names another day would otherwise be drawn
   // on a column this face does not render).
-  const events = dated.map((event) =>
-    day >= event.start && day <= event.end ? event : { ...event, start: day, end: day, endField: null, time: null, endTime: null, allDay: true });
+  const events = dated.map((event) => {
+    if (day >= event.start && day <= event.end) return event;
+    // One exception to "untimed here": when this page IS the day the block is due, its own
+    // deadline time places the mark, exactly as the graph's copy of the same block would.
+    const due = event.deadline === day ? event.deadlineTime : null;
+    return { ...event, start: day, end: day, field: (event.deadline === day ? "deadline" : "at") as CalendarDateField, endField: null, time: due, endTime: null, allDay: due === null };
+  });
   const placed = new Set(events.map((event) => event.id));
   for (const row of rows) {
     if (placed.has(row.id)) continue;
@@ -183,6 +199,7 @@ export function pageDayEvents(rows: readonly FormulaEvalRow[], day: DayKey, sour
       endTime: null,
       allDay: true,
       deadline: null,
+      deadlineTime: null,
     });
   }
   return events;
@@ -202,8 +219,23 @@ export function mergeCalendarEvents(items: readonly CalendarEvent[]): CalendarEv
   return merged.sort((a, b) => a.start - b.start || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }
 
+/** True when `day` shows the item ONLY because it is due then. Such a mark carries the
+ *  deadline, not the block's own plan: a time gesture on it would write the wrong field, so a
+ *  view leaves it ungrabable — the deadline is edited on the block, never by dragging the mark
+ *  it casts (§6.4). */
+export function dueOnly(event: CalendarEvent, day: DayKey): boolean {
+  return day === event.deadline && !(day >= event.start && day <= event.end);
+}
+
+/** Whether an item appears on a day: every day it spans, and the day it is DUE (§6.9). The due
+ *  day is an appearance of the ONE block — a projection, never a second block (ADR 0088/0091) —
+ *  so a view may draw it there without the item becoming two items. */
+export function appearsOn(event: CalendarEvent, day: DayKey): boolean {
+  return (day >= event.start && day <= event.end) || dueOnly(event, day);
+}
+
 /** The events that touch a day, in the sorted order above. A multi-day item appears on
- *  EVERY day it spans (phase 3.5). */
+ *  EVERY day it spans (phase 3.5), and an item appears on its deadline day (§6.9). */
 export function eventsByDay(items: readonly CalendarEvent[], days: readonly DayKey[]): Map<DayKey, CalendarEvent[]> {
   const wanted = new Set(days);
   const byDay = new Map<DayKey, CalendarEvent[]>();
@@ -211,7 +243,7 @@ export function eventsByDay(items: readonly CalendarEvent[], days: readonly DayK
   for (const item of items) {
     for (const day of days) {
       if (!wanted.has(day)) continue;
-      if (day >= item.start && day <= item.end) byDay.get(day)!.push(item);
+      if (appearsOn(item, day)) byDay.get(day)!.push(item);
     }
   }
   for (const list of byDay.values()) list.sort((a, b) => a.start - b.start || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
@@ -235,14 +267,17 @@ export interface TimedLane {
 export const OPEN_ITEM_MINUTES = 30;
 
 /** Where an item's time puts it on a day's hour line. A single-day timed item runs from
- *  its time to its end time; one with no end gets the display default and `open`. */
+ *  its time to its end time; one with no end gets the display default and `open`. A day the
+ *  item is merely DUE on draws the DEADLINE's own time instead — the due date is a projection
+ *  that shows up, and it may not claim the slot of a day the block does not own. */
 function minutesOnDay(event: CalendarEvent, day: DayKey): { from: number; to: number; open: boolean } | null {
-  if (event.allDay || event.time === null) return null;
-  const from = minutesOfDay(event.time);
+  const own = day === event.start && day === event.end;
+  const time = own ? event.time : day === event.deadline ? event.deadlineTime : null;
+  if (time === null) return null;
+  const from = minutesOfDay(time);
   if (from === null) return null;
-  const end = minutesOfDay(event.endTime);
-  // Only the item's OWN day carries its time; a span is drawn in the all-day band.
-  if (day !== event.start || day !== event.end) return null;
+  // Only the item's OWN day carries an end time; a deadline names none.
+  const end = own ? minutesOfDay(event.endTime) : null;
   const to = end !== null && end > from ? end : from + OPEN_ITEM_MINUTES;
   return { from, to, open: end === null || end <= from };
 }
@@ -291,11 +326,16 @@ export function timedLanes(events: readonly CalendarEvent[], day: DayKey): Timed
 }
 
 /** The items a day shows in the ALL-DAY band (§6.9): an item with a bare date on every day
- *  it touches, and a MULTI-DAY item on every day it covers — a trip reads as one run of
- *  days, and nothing is drawn both in the band and on the same day's hour line. */
+ *  it touches, a MULTI-DAY item on every day it covers — a trip reads as one run of days —
+ *  and an item that is DUE that day, which is a projection showing up rather than a second
+ *  block (ADR 0091). Nothing is drawn both in the band and on the same day's hour line. */
 export function bandEvents(events: readonly CalendarEvent[], day: DayKey): CalendarEvent[] {
   return events
-    .filter((event) => day >= event.start && day <= event.end && (event.allDay || event.start !== event.end))
+    .filter((event) => {
+      if (minutesOnDay(event, day) !== null) return false;
+      if (dueOnly(event, day)) return true;
+      return day >= event.start && day <= event.end && (event.allDay || event.start !== event.end);
+    })
     .sort((a, b) => a.start - b.start || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }
 
