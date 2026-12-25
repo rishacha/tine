@@ -156,12 +156,34 @@ table. Editing a property in any table writes the one source block; all views
 stay consistent because there is **one block, one source of truth**. This is more
 flexible than Anytype's one-Type-per-object or Notion's one-database-per-table.
 
-### 2.4 The block is the author
+### 2.4 The journal is the time block
 
-Records live on a real page. Expense/workout blocks live in journal pages (by
-date); inventory/loan blocks may live on a domain page; trip blocks live in a
-nested outline. The tag table *collects* them; the block never leaves its home.
-This is what makes the model file-native and Logseq-compatible.
+Every block has one **home day**: the journal page it physically lives on. The
+day is the single home for every timed block — an expense, a workout, a bill, a
+task, an event — and a domain page (inventory, loan, trip) is purely a *view*
+that collects it. (This supersedes the earlier "inventory/loan blocks may live
+on a domain page"; see ADR 0091.)
+
+A block relates to a day in one of three **presence modes** (ADR 0091):
+
+- **Home** — the block's own day (one page). A fact-time (`at`/`start`/`date`)
+  or the created day decides which.
+- **Projection** — it *appears* on another day (a reference, a ⚑ deadline, a
+  calendar bar) without a second block.
+- **Instance** — a *new* block records a new fact (a posted occurrence, a
+  completion log), linked back — never a copy.
+
+So a task's **due date is a projection**, not a second block: the task sits on
+its created day and its due date *shows up* on the due day. Two blocks are
+correct only when the second is a new *fact* (ADR 0085). This is what makes the
+model file-native and Logseq-compatible.
+
+The journal day page itself has **four faces** — the outline (markdown, the file,
+the source of truth), a **Day view** (the same blocks on the clock, editable in
+place), and **Week** / **Month** (the graph's whole calendar, anchored at the
+page's own day). The one axis that splits the Day view is whether a block carries
+a clock time: timed blocks sit on the hour grid, untimed ones in the **Notes**
+band.
 
 ### 2.5 The open-world guarantee — nothing is ever dropped
 
@@ -3273,7 +3295,10 @@ edit** (including cross-band all-day ↔ timed), all writes guarded.
 
 | # | Task | New files | Depends |
 |---|---|---|---|
-| 4.1 | Day view: single-column, overlap side-by-side, "N more" | `src/calendar/DayView.tsx` | P3 |
+| 4.1 | Day view: single-column, overlap side-by-side, "N more"; **also the journal day page's `Day` face** (ADR 0091) | `src/calendar/DayView.tsx`, `src/page/DayPageView.tsx` | P3 |
+| 4.1b | Day view is an **editing surface**: click an empty slot → create + focus the inline editor; click a chip → edit inline (navigate via an explicit affordance); edit the time → re-slot (minimal `at::` write) | extend `src/calendar/DayView.tsx` | 4.1 |
+| 4.1c | **Outline ⇄ Day** toggle on the journal page + the **Notes** band (the untimed blocks) | `src/page/DayPageView.tsx`, seam in `Page.tsx` | 4.1 |
+| 4.1d | **Week / Month** faces on the journal page, anchored at the page's own day: the panel's grid drawn from the one shared event pipeline (`src/calendar/graphEvents.ts`), period stepping, source chips, a "you are here" ring | `src/calendar/JournalCalendar.tsx` | 4.1 |
 | 4.2 | Timeline view: horizontal, scrollable, pinch-zoom | `src/calendar/TimelineView.tsx` | P3 |
 | 4.3 | Current-time indicator (red line) | extend `WeekView`, `DayView` | 4.1 |
 | 4.4 | Recurrence expansion: parse repeater, virtual occurrences to horizon | `src/calendar/recurrence.ts` | P3 |

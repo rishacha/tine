@@ -6,6 +6,71 @@ baseline is `2d0349368` (the `og-enforcement.mjs` `BASE`).
 
 ---
 
+## The model — the journal is the time block (ADR 0091)
+
+Date: 2026-12-23 · Decision recorded in the new **ADR 0091**, which broadens **0088** and
+extends **0089**. A block's place in time is one fact — its **home day** — and the journal
+day page is the one time container that holds it:
+
+- **Two faces:** the Outline (markdown, the file, the source of truth) and a **Day view**
+  (the same blocks on the clock, editable in place). One axis splits it: does the block
+  carry a clock time? Timed → the hour grid; untimed → the **Notes** band.
+- **Three presence modes:** *home* (lives there) · *projection* (reference / ⚑ / calendar) ·
+  *instance* (a posted occurrence, a completion log). **A due date is a projection, never a
+  second block** — two blocks are correct only for a new *fact* (ADR 0085).
+- **Three orthogonal, domain-blind questions:** *When* (the home day) · *Repeat* (a Series →
+  linked instances) · *Span* (`start`→`end` → projections). The same three answer expenses,
+  workouts, labs, events, tasks, bills — no domain is special-cased.
+- **The calendar is an editing surface:** click an empty slot → create + focus the inline
+  editor; click a chip → edit inline (navigate moves to a separate affordance, per the
+  click-before-dblclick trap); editing the time re-slots (a minimal `at::` write).
+
+**This supersedes** §2.4's "inventory/loan blocks may live on a domain page" and lifts
+ADR 0088's "scoped to journal-homed records" limit — the day is the single physical home for
+every timed **root** block (a nested child keeps its parent's page).
+
+**Shipped (this work):** the `recordHome` generalization — the fact-day spine (`at` →
+`start` → `date`), the journal-only scope lifted, and the **root-only** rule (a nested
+child keeps its parent's page) — and the journal **Day view**: an
+**Outline / Day / Week / Month** toggle
+on a single journal page (`src/components/PageBody.tsx` + `src/calendar/journalView.ts`),
+where the Day face (`src/calendar/JournalDayCalendar.tsx`) renders the page's OWN blocks
+via `pageDayEvents` (`src/calendar/collector.ts`) as ONE day of the week face — timed
+blocks on the hour line, untimed ones (with or without a date) in the **Notes** band —
+reusing the calendar's drag/resize. Below the grid the day's blocks render as a **real
+editable outline** (`BlockList`), and a click on an empty slot **creates a block at that
+time and focuses its editor** (`createSlotBlock` / `slotBlockMarkdown`,
+`src/calendar/create.ts`) — no form, so the click truly starts typing. A click on a **chip**
+edits that block's text in the list (a modifier navigates), so the calendar is where you
+type. The calendar chunk loads only in a calendar face, and `wc -l Page.tsx` is unchanged
+(the seam moved the outline render into `PageBody`).
+
+The **Week** and **Month** faces followed (`src/calendar/JournalCalendar.tsx`): the toggle
+now offers **Outline · Day · Week · Month**, and the two graph-wide faces draw the *panel's
+own* grid — **anchored at the page's own day** (open 2026-12-15, choose Week, and that week
+appears), with period stepping, a Today jump, the per-source chips, a "you are here" ring on
+the page's day while it is on screen, drag/resize, and quick-create on an empty slot. They
+read the graph's events through **one** pipeline (`src/calendar/graphEvents.ts`,
+`createGraphCalendar`), which the sidebar `CalendarPane` now consumes too — so a month on a
+page and the same month in the sidebar cannot disagree, and the panel's duplicated
+config/query wiring is gone (the panel shrank 256 → 211 lines). A chip there **opens** its block rather
+than editing it: that block lives on another day, so the Day face is where its text is
+typed. `WeekView` now derives its column count from the days it draws (`--calendar-cols`),
+which also gives a weekends-off week five columns instead of seven with two blank ones.
+The face set (Day / Week / Month over journal `scheduled`/`deadline` plus custom queries)
+is the same shape the reference Logseq calendar plugins settled on — arrived at from the
+same plain-text data, with no plugin and no second store.
+
+**Still open:** the `created` tier is inert until ADR 0090 supplies `created_at`; a
+fact-time move fires from the `writeField` door (a pre-existing block re-homes when next
+edited, not on load — a reconcile pass is later); chips in Week/Month open their block
+rather than editing in place; and intermediate days of a span are drawn but not yet
+individually backlinked.
+
+---
+
+
+
 ## 0.1 — The tag-table / typed-block path, end to end
 
 **CONFIRMED.** The chain is:
