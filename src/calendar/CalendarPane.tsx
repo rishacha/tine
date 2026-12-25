@@ -1,37 +1,21 @@
-import { For, Match, Show, Suspense, Switch, createEffect, createMemo, createResource, createSignal, type JSX } from "solid-js";
-import { backend } from "../backend";
-import { graphOwner, latestOwner, readOwned } from "../owned";
-import { readLatestOr, readOr } from "../resourceRead";
-import { referenceKey, referenceRevision } from "../referenceKeys";
-import { changedAny } from "../changeKeys";
+import { For, Match, Show, Suspense, Switch, createMemo, createSignal, type JSX } from "solid-js";
 import { activeLocale, render, t } from "../i18n";
 import { openPage } from "../router";
 import { firstDayOfWeek } from "../ui";
 import { localDateFromDayKey } from "../journal";
 import { pushToast } from "../toasts";
-import { markerChangeKeys } from "../tineKeys";
-import { sheetSourceRows } from "../sheet/sheetRows";
 import { openQueryResult } from "../components/QueryResultTask";
-import type { RefGroup } from "../types";
-import { calendarEvents, mergeCalendarEvents, type CalendarEvent } from "./collector";
-import {
-  CALENDAR_CONFIG_KEYS, CALENDAR_CONFIG_MARKER, DEFAULT_CALENDAR_CONFIG, configSources, readCalendarConfig, type CalendarFace,
-} from "./config";
+import type { CalendarEvent } from "./collector";
+import type { CalendarFace } from "./config";
 import { addDays, addMonths, CALENDAR_HOUR_PX, cursorOf, cursorStartKey, dayPageTitle, monthGrid, monthTitle, todayKey, weekDays, weekTitle, type DayKey } from "./dates";
 import type { DragPlan, Slot } from "./drag";
 import { commitTimeEdit } from "./gesture";
+import { createGraphCalendar } from "./graphEvents";
 import { MonthView } from "./MonthView";
 import { CalendarQuickCreate } from "../components/CalendarQuickCreate";
 import { WeekView } from "./WeekView";
 import { closeCalendarPanel } from "./panel";
 import "./calendar.css";
-
-interface Collected {
-  events: CalendarEvent[];
-  groups: RefGroup[];
-  /** The first query that could not answer, if any — shown, never hidden. */
-  failed: string | null;
-}
 
 /** The calendar panel (phase 3.1, live since 3.8): a month or a week of everything the
  *  notes record, read through the query path, with period stepping, a today jump, a view
@@ -39,16 +23,11 @@ interface Collected {
  *  (§6.3/§6.6), quick-create on an empty slot (§3.7), and drag/resize that rewrites only
  *  the time property as one undoable edit (§6.4). */
 export function CalendarPane(): JSX.Element {
-  // The graph's calendar settings (§6.3). Re-read when the marker page or any
-  // `tine.calendar.*` property changes — the config is plain text in the notes, so its own
-  // keys are its dependencies, exactly like the marker pages the app reads elsewhere.
-  const configKey = createMemo(() => changedAny([
-    ...markerChangeKeys(CALENDAR_CONFIG_MARKER),
-    ...CALENDAR_CONFIG_KEYS.map((key) => `prop:${key}`),
-  ]));
-  const configResource = createResource(configKey, () => readCalendarConfig());
-  const settings = () => readLatestOr(configResource[0], undefined, "calendar");
-  const config = () => settings()?.config ?? DEFAULT_CALENDAR_CONFIG;
+  // The graph's calendar — its settings (§6.3), sources, session hide set and merged events
+  // — through the ONE pipeline a journal page's Week/Month faces read too (`./graphEvents`),
+  // so the sidebar and a page can never disagree about what a period holds.
+  const calendar = createGraphCalendar();
+  const config = calendar.config;
 
   const [faceOverride, setFaceOverride] = createSignal<CalendarFace | null>(null);
   const face = (): CalendarFace => faceOverride() ?? config().view ?? "month";
@@ -69,67 +48,10 @@ export function CalendarPane(): JSX.Element {
   const step = (delta: number) =>
     setAnchor((current) => (face() === "month" ? cursorStartKey(addMonths(cursorOf(current), delta)) : addDays(current, delta * 7)));
 
-  // Sources (§6.3): what the graph declares, or the built-in set. A chip hides a source for
-  // this session only — the plan's "per-source toggle chips ... without editing the config"
-  // — so nothing here writes a preference into the notes.
-  const [hidden, setHidden] = createSignal<ReadonlySet<string>>(new Set());
-  const sources = createMemo(() => configSources(config()));
-  const toggleSource = (id: string) =>
-    setHidden((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
   const [create, setCreate] = createSignal<Slot | null>(null);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
 
-  const owners = {};
-  // Re-read when the graph changes: `referenceRevision` watches the answers' own members,
-  // so an edit to a shown block refreshes the calendar without any index of its own. The
-  // source list is part of the key too: hiding a chip changes what has to be queried.
-  const dependency = referenceRevision(() => referenceKey("calendar", "sources"));
-  const sourceKey = createMemo(() => sources().map((source) => `${source.id}:${source.query}`).join("|"));
-  const resource = createResource(
-    () => `${dependency.revision()}|${sourceKey()}`,
-    async (): Promise<Collected> => {
-      const owner = latestOwner(owners, "calendar", graphOwner());
-      const events: CalendarEvent[] = [];
-      const groups: RefGroup[] = [];
-      let failed: string | null = null;
-      for (const source of sources()) {
-        // A hidden source is not queried at all.
-        if (hidden().has(source.id)) continue;
-        try {
-          const reading = await readOwned(owner, backend().parseQuery(source.query, "macro_query"));
-          if (reading.kind === "stale") continue;
-          const run = await readOwned(owner, backend().queryRun(reading.value.query, reading.value.view));
-          if (run.kind === "stale") continue;
-          const diagnostic = (run.value.diagnostics ?? []).find((item) => !item.disabled);
-          if (diagnostic) {
-            failed = diagnostic.message;
-            continue;
-          }
-          // `groups` exists only for a block-anchored result (the tag table reads it the
-          // same way): a page-anchored answer contributes no rows to a calendar.
-          const answerGroups = run.value.anchor === "block" ? run.value.groups : [];
-          groups.push(...answerGroups);
-          events.push(...calendarEvents(sheetSourceRows("query", "", answerGroups), source));
-        } catch (error) {
-          failed = error instanceof Error ? error.message : String(error);
-        }
-      }
-      return { events: mergeCalendarEvents(events), groups, failed };
-    },
-  );
-  createEffect(() => {
-    const ready = readOr(resource[0], undefined, "calendar");
-    if (ready) dependency.remember(ready.groups);
-  });
-
-  const answer = () => readLatestOr(resource[0], undefined, "calendar");
-  const events = () => answer()?.events ?? [];
+  const events = calendar.events;
   const gridKeys = createMemo(() =>
     face() === "month" ? monthGrid(cursor(), { weekStart: firstDayOfWeek() }).map((cell) => cell.key) : days());
   // An item counts as visible when it touches any day the grid draws — a span that began
@@ -203,15 +125,15 @@ export function CalendarPane(): JSX.Element {
         <button type="button" class="calendar-close" title={t("calendar-close")} aria-label={t("calendar-close")} onClick={closeCalendarPanel}>×</button>
       </div>
       <div class="calendar-sources" role="group" aria-label={t("calendar-sources-label")}>
-        <For each={sources()}>
+        <For each={calendar.sources()}>
           {(source) => (
             <button
               type="button"
               class="calendar-source"
-              classList={{ "calendar-source-off": hidden().has(source.id) }}
-              aria-pressed={!hidden().has(source.id)}
+              classList={{ "calendar-source-off": calendar.hidden().has(source.id) }}
+              aria-pressed={!calendar.hidden().has(source.id)}
               data-calendar-source={source.id}
-              onClick={() => toggleSource(source.id)}
+              onClick={() => calendar.toggleSource(source.id)}
             >
               {render(source.label)}
             </button>
@@ -221,8 +143,8 @@ export function CalendarPane(): JSX.Element {
       <Show when={settingsOpen()}>
         <div class="calendar-settings" role="dialog" aria-label={t("calendar-settings-label")} data-calendar-settings>
           <div class="calendar-settings-source">
-            {settings()?.page
-              ? t("calendar-settings-from", { page: settings()?.page ?? "" })
+            {calendar.settingsPage()
+              ? t("calendar-settings-from", { page: calendar.settingsPage() ?? "" })
               : t("calendar-settings-defaults")}
           </div>
           <For each={settingRows()}>
@@ -236,7 +158,7 @@ export function CalendarPane(): JSX.Element {
           <p class="calendar-settings-help">{t("calendar-settings-help")}</p>
         </div>
       </Show>
-      <Show when={answer()?.failed}>
+      <Show when={calendar.failed()}>
         {(message) => <p class="calendar-failure">{t("calendar-source-failed", { message: message() })}</p>}
       </Show>
       <Show when={create()}>
