@@ -1,7 +1,7 @@
 # LifeOS Phase 0 — spikes, findings, and the frozen touch list
 
 Date: 2026-12-14 · Scope: [lifeos.md](lifeos.md) §15 Phase 0 (tasks 0.1–0.5).
-Everything below is read off this tree at commit `0f70740a3`; the size-ratchet
+Everything below is read off this tree at commit `a53ee341e`; the size-ratchet
 baseline is `2d0349368` (the `og-enforcement.mjs` `BASE`).
 
 ---
