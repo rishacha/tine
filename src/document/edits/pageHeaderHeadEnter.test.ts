@@ -101,7 +101,11 @@ for (const kind of ["page", "journal"] as const) {
       splitBlock(h, HEADER.length);
       expect(page(name).roots).toHaveLength(3);
       expect(page(name).roots[0]).toBe(h);
-      expect(doc.byId[page(name).roots[1]].raw).toBe("");
+      // A block created on a JOURNAL page carries its creation time (`at::`, ADR 0091 — every
+      // block created on a journal day is a creation); a plain page has no day to stamp.
+      const created = doc.byId[page(name).roots[1]].raw;
+      if (kind === "journal") expect(created).toMatch(/\nat:: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+      else expect(created).toBe("");
       headerKept(pageToDto(name));
     });
 

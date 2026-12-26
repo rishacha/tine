@@ -9,6 +9,7 @@ import { cellView, isEnumFieldType, type CellView } from "../sheet/cellPresentat
 import type { FormulaValue } from "../sheet/formula";
 import { markerLabelClickable } from "../editor/repeat";
 import { journalTitleForDate } from "../journal";
+import { isRecordKey } from "../render/recordKeys";
 import { openPage } from "../router";
 import { linkPageKind } from "../pageIndex";
 
@@ -41,7 +42,9 @@ export function FieldValueView(props: {
   // tag chip's twin (ADR 0087), and what makes a record's `at:: 2026-…` something you can
   // follow. A value that is not a whole date falls back to the column's own control (the
   // picker), as does planning chrome (`SCHEDULED:`/`DEADLINE:`), whose chips are OG's tokens.
-  const timeChip = (text: string) => props.field.startsWith("prop:")
+  // Tine's own record keys are not places (render/recordKeys): a timestamp column shows its
+  // stamp as the chip's text — clicking still edits it — never as a link to the day it names.
+  const timeChip = (text: string) => props.field.startsWith("prop:") && !isRecordKey(props.field.slice("prop:".length))
     && (props.fieldType === "date" || props.fieldType === "datetime" || (props.fieldType === undefined && parseIsoDateLike(text) !== null));
   const openTag = (name: string) => (e: MouseEvent) => {
     e.preventDefault();

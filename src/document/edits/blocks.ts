@@ -1,7 +1,10 @@
 import { msg } from "../../i18n";
 import { blockWritable, pageWritable, writeCollapsed } from "./properties";
 import { queryOptionFolds, storedFold } from "./queryFoldOption";
-import { doc, docHasBlockIdentity, formatForBlock, setDoc, freshId, pageByName } from "../model";
+import { doc, docHasBlockIdentity, formatForBlock, formatForPage, setDoc, freshId, pageByName } from "../model";
+import { appNow, localDayKey, parseJournalTitle } from "../../journal";
+import { localIsoOf, minutesToTimeText } from "../../calendar/dates";
+import { facetsOf } from "../../render/facets";
 
 /** Reveal a search result without creating an edit, undo entry, or save. */
 export function revealNode(id: string): void {
@@ -98,6 +101,49 @@ export function setRaw(id: string, raw: string, opts?: { timetracking?: boolean;
   markDirty(doc.byId[id].page, "save-block");
 }
 
+/** The creation time a block created on `pageName` should carry: the journal page's OWN day
+ *  (its home) plus the current clock, as the ordinary `at::` property — the same record
+ *  timestamp the calendar writes for a created block (ADR 0088), editable like any other
+ *  property. Null when the page is not a journal day, so nothing is stamped elsewhere — see
+ *  journalCreation.test.ts, which pins that contract. */
+function creationStampFor(pageName: string): string | null {
+  const date = parseJournalTitle(pageName);
+  if (!date) return null;
+  const now = appNow();
+  return `${localIsoOf(localDayKey(date))} ${minutesToTimeText(now.getHours() * 60 + now.getMinutes())}`;
+}
+
+/** Whether a block body already names a day, so a creation time is never added twice. */
+function hasAnyDate(raw: string, pageName: string): boolean {
+  const facets = facetsOf(raw, formatForPage(pageName));
+  return !!facets.scheduled || !!facets.deadline
+    || facets.properties.some(([key]) => ["at", "start", "date"].includes(key.trim().toLowerCase()));
+}
+
+/** Seed the CREATION time into the block a change just created on `pageName` — the block the
+ *  kernel focuses and no living node owns yet — unless it already names a day. Every block
+ *  created on a journal page is a "creation" (ADR 0091), so it is a time block at its creation
+ *  time, not an untimed note. Mutating the change BEFORE it is applied keeps the property in
+ *  the creation's own store write and its one undo unit. */
+function seedCreationTime(change: OutlineChange, pageName: string): void {
+  const key = change.focus?.key;
+  if (!key || doc.byId[key]) return; // no focus, or the block already existed
+  const stamp = creationStampFor(pageName);
+  if (!stamp) return;
+  for (const patch of change.pages) {
+    const index = patch.upserts.findIndex((upsert) => upsert.key === key);
+    if (index < 0) continue;
+    const raw = patch.upserts[index].raw;
+    if (hasAnyDate(raw, pageName)) return;
+    // The store raw's canonical property shape is DEDENTED (`body\nat:: …`, or `\nat:: …`
+    // for an empty block — exactly what the file parser yields for `- body\n  at:: …`), so
+    // the newline before `at::` is part of the line. Replace the upsert immutably: the raw
+    // funnel guard forbids a plain `.raw =` on this not-yet-applied object.
+    patch.upserts[index] = { ...patch.upserts[index], raw: `${raw}\nat:: ${stamp}` };
+    return;
+  }
+}
+
 export function insertEmptyChildBlock(parentId: string, at: number): string | null {
   const parent = doc.byId[parentId];
   if (!parent || !blockWritable(parentId) || at < 0 || at > parent.children.length) return null;
@@ -106,6 +152,7 @@ export function insertEmptyChildBlock(parentId: string, at: number): string | nu
     if (change.refused === "depth_cap") pushToast(msg("blocks-outline-is-too-deep-to-insert-a-child"), "error");
     return null;
   }
+  seedCreationTime(change, parent.page);
   pushUndo(`insert-child:${parentId}`, [parent.page]);
   applyOutlineChange(change);
   markOutlineDirty(change);
@@ -195,6 +242,7 @@ export function splitBlock(
     pushToast(msg("blocks-outline-is-too-deep-to-insert-a-child"), "error");
     return false;
   }
+  seedCreationTime(change, node.page);
   pushUndo("split", [node.page]);
   applyOutlineChange(change);
   if (change.focus) {

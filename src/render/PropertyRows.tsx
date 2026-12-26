@@ -5,6 +5,7 @@ import { PagePropertyValue } from "../components/PagePropertyValue";
 import { isRenderHiddenProp, propertyKeyNorm } from "./block";
 import { graphMeta } from "../graphSession";
 import { isCommentBlock, isCommentPresentationKey } from "../comments";
+import { isRecordKey } from "./recordKeys";
 import { node as docNode } from "../document";
 import { parseIsoDateLike } from "../sheet/typed";
 import { openDatePicker } from "../ui";
@@ -29,7 +30,10 @@ export function PropertyRows(props: {
       && isCommentBlock(props.entries, (docNode(props.blockId)?.parent ?? null) !== null);
     return [...new Map(props.entries.map(([key, value]) =>
       [propertyKeyNorm(key), value] as const))].filter(([key]) =>
-      !isRenderHiddenProp(key, graphMeta()?.block_hidden_properties ?? [])
+      // Tine's own record keys (ADR 0088) are metadata, never a row under the bullet: their
+      // home is the properties zone, so they can never read as block text either.
+      !isRecordKey(key)
+      && !isRenderHiddenProp(key, graphMeta()?.block_hidden_properties ?? [])
       && (props.blockId === undefined || !isCommentPresentationKey(key, comment)));
   });
   /** A whole ISO date/time value is a time: the pencil beside its badge opens the

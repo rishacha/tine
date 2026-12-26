@@ -10,6 +10,7 @@ import { linkable_property_names } from "../render/wasm/lsdoc_wasm.js";
 import { PAGE_ICON_PROPERTIES } from "../pageIconImage";
 import { journalTitleForDate } from "../journal";
 import { parseIsoDateLike } from "../sheet/typed";
+import { isRecordKey } from "../render/recordKeys";
 
 /** OG's linkable properties (alias/tags and every `:property/separated-by-commas`
  * key) display their parsed reference set, each comma item a page link.
@@ -32,6 +33,8 @@ export function PagePropertyValue(props: {
    *  whole ISO date/time IS a time (`.plans/lifeos.md` §2.1): the block needs no declared
    *  schema for its timestamp to read as one and to lead to its day. */
   const time = createMemo(() => {
+    // Tine's own record keys are not places (render/recordKeys): the stamp reads as text.
+    if (isRecordKey(props.propertyKey)) return null;
     const parts = parseIsoDateLike(props.value);
     if (!parts) return null;
     const day = journalTitleForDate(props.value);

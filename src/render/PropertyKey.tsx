@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 import { graphMeta } from "../graphSession";
 import { PageRef } from "./inline";
 import { isRenderHiddenPageProp, propertyKeyNorm } from "./block";
+import { isRecordKey } from "./recordKeys";
 
 /** Page projections use the header policy, retaining aliases because they have
  * no AliasGroupHeader. Explicitly hidden aliases still stay hidden. */
@@ -18,7 +19,8 @@ export function visiblePageProperties(entries: readonly [string, string][]): [st
  */
 export function PropertyKey(props: { name: string; blockId?: string }) {
   const key = () => propertyKeyNorm(props.name);
-  return <Show when={graphMeta()?.property_pages_enabled !== false} fallback={key()}>
+  // Tine's own record keys (ADR 0088) are metadata, not places: plain text, never a page.
+  return <Show when={graphMeta()?.property_pages_enabled !== false && !isRecordKey(key())} fallback={key()}>
     <PageRef name={key()} alias={key()} blockId={props.blockId} />
   </Show>;
 }

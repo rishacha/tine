@@ -19,7 +19,7 @@ it("links a date/datetime property chip to that day's journal", () => {
   document.body.append(root);
   const dispose = render(() => (
     <FieldValueView
-      field="prop:at"
+      field="prop:due"
       fieldType="datetime"
       value={{ text: "2026-12-15 07:40:05", raw: "2026-12-15 07:40:05" }}
       page="Expense"

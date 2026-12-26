@@ -15,6 +15,8 @@ import { doc, keySource, keysUsed, pageByName, setDoc, writeRaw } from "./model"
 import { msg } from "../i18n";
 import { pushToastUnique } from "../toasts";
 import { editorHidePolicy } from "../editor/properties";
+import type { HidePolicy } from "../editor/properties";
+import { RECORD_KEYS } from "../render/recordKeys";
 import { bodyStructureChangeAllowed, bodyStructureVerb } from "./bodyStructure";
 
 /** Why a verb did nothing (`outline::Reason`). */
@@ -136,6 +138,17 @@ function outlinePage(name: string, reads: readonly OutlineRead[] | null) {
   };
 }
 
+/** The policy the kernel hides rows with. Tine's own record keys (ADR 0088) are hidden rows
+ *  exactly as OG's built-ins are — and that is the whole fix for a merge: the kernel DROPS an
+ *  absorbed hidden row, so Backspace at the start of a block Tine has just created discards its
+ *  `at::` stamp together with the block, instead of welding the stamp onto the block above it.
+ *  The graph's configured hidden keys keep being hidden (only the keys are widened, never
+ *  replaced). */
+function kernelHidePolicy(): HidePolicy {
+  const base = editorHidePolicy();
+  return { kind: "configured", keys: [...(base.kind === "configured" ? base.keys : []), ...RECORD_KEYS] };
+}
+
 /** Ask the kernel for `verb` over the named pages. Pure: nothing is applied.
  *  The pages go as the verb's read set; a kernel that finds it incomplete
  *  (a store whose parent links disagree with its children lists, or a read
@@ -147,7 +160,7 @@ export function outlineChange(verb: OutlineVerb, pageNames: readonly string[]): 
   const names = [...new Set(pageNames)];
   const ask = (reads: readonly OutlineRead[] | null) => {
     const pages = names.map((name) => outlinePage(name, reads)).filter((p) => p !== null);
-    return JSON.parse(outlineApply(JSON.stringify({ pages, verb, keys: keySource(), hide: editorHidePolicy() })));
+    return JSON.parse(outlineApply(JSON.stringify({ pages, verb, keys: keySource(), hide: kernelHidePolicy() })));
   };
   const reads = outlineMarshal.whole || verb.verb === "insert_outline" ? null : (JSON.parse(outlineReads(JSON.stringify(verb))) as OutlineRead[]);
   let answer = ask(reads);

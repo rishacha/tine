@@ -1,6 +1,8 @@
 // A block's OWN property row, ADR 0088: a whole ISO date/time value reads as a TIME — a
 // badge that LINKS to its day — with a pencil beside it that opens the calendar-and-clock
-// picker. No schema is needed: the value itself is the type (Logseq's model).
+// picker. No schema is needed: the value itself is the type (Logseq's model). The key here is
+// an AUTHORED one (`due`): Tine's own record keys (ADR 0088's `at::`) are metadata and never a
+// row (render/recordKeys, PropertyRows) — they live in the properties zone.
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { render } from "solid-js/web";
 import { initParser } from "./parse";
@@ -23,13 +25,13 @@ it("shows a time as a badge that links to its day, with the picker beside it", a
     name: "Journal", kind: "page", title: "Journal", format: "md", pre_block: null,
     // The DTO ships the parsed facets, and the picker seeds its draft from the block's
     // value through them — so the fixture must carry both.
-    blocks: [{ id: "rec", raw: "Train ticket #Expense\nat:: 2026-12-15 07:40:05", collapsed: false, children: [], properties: [["at", "2026-12-15 07:40:05"]] }],
+    blocks: [{ id: "rec", raw: "Train ticket #Expense\ndue:: 2026-12-15 07:40:05", collapsed: false, children: [], properties: [["due", "2026-12-15 07:40:05"]] }],
   });
   const root = document.createElement("div");
   document.body.append(root);
   const dispose = render(() => (
     <>
-      <PropertyRows entries={[["at", "2026-12-15 07:40:05"]]} format="md" blockId="rec" onEditValue={() => {}} />
+      <PropertyRows entries={[["due", "2026-12-15 07:40:05"]]} format="md" blockId="rec" onEditValue={() => {}} />
       <DatePicker />
     </>
   ), root);
@@ -61,7 +63,7 @@ it("shows a time as a badge that links to its day, with the picker beside it", a
 it("gives a read-only projection the badge but no editor pencil", () => {
   const root = document.createElement("div");
   document.body.append(root);
-  const dispose = render(() => <PropertyRows entries={[["at", "2026-12-15 07:40:05"]]} format="md" />, root);
+  const dispose = render(() => <PropertyRows entries={[["due", "2026-12-15 07:40:05"]]} format="md" />, root);
   // A link is content — an embed, a search preview and the published export keep it; the
   // PENCIL is an editor, and only a writable row (an `onEditValue`) gets one.
   expect(root.querySelector(".time-badge a.page-ref")).not.toBeNull();

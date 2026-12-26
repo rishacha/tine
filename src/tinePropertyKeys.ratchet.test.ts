@@ -40,6 +40,14 @@ const OG_OWNED: Record<string, string> = {
   tags: "OG tags property, graph-parser property.cljs (bare and bracketed values autolink as page references)",
 };
 
+/** Date fields the NOTE itself uses, which Tine authors with the app's own meaning rather
+ *  than coining at a write site. `at::` is the record timestamp (ADR 0088) — the SAME key the
+ *  calendar's create writes (src/calendar/create.ts) and the field the calendar files a record
+ *  by — so a block created on a journal page recording its creation time adds no new key. */
+const TINE_RECORD_KEYS: Record<string, string> = {
+  at: "Tine's record timestamp (ADR 0088); written by the calendar's create and by a journal block's creation stamp",
+};
+
 /** Reviewed pass-through sites: `file` -> how many, and why each key is not Tine's choice. */
 const PASS_THROUGH: Record<string, [number, string]> = {
   "crates/lsdoc-wasm/src/lib.rs": [1, "the wasm bridge of the one property writer: the window's key"],
@@ -186,7 +194,7 @@ function violations(): { bad: string[]; passThrough: Map<string, number> } {
         continue;
       }
       const norm = key.trim().toLowerCase();
-      if (norm.startsWith("tine.") || norm.startsWith("tine.formula.") || OG_OWNED[norm]) continue;
+      if (norm.startsWith("tine.") || norm.startsWith("tine.formula.") || OG_OWNED[norm] || TINE_RECORD_KEYS[norm]) continue;
       bad.push(`${site.file} (${site.kind}) writes \`${key}::\`: use \`tine.${key}\`, or add an OG-owned key with its OG owner`);
     }
   }
