@@ -320,6 +320,37 @@ coordinates, no lock-in.
   blocks.
 - **Tag-page tables** — a tag page with tagged references can opt into a table
   view (`tine.tag-table:: true`) and add new tagged rows to today's journal.
+- **A tag is a class a record can wear (ADR 0093)** — a tag page declares its fields
+  (`tine.fields:: amount=number;paid=checkbox`) and, with **`tine.defaults:: amount=0`**, the value
+  each field *starts* at. Tagging a block therefore GIVES it those properties (a declared checkbox
+  without a default starts `false`), and each property row in the block's panel names the tag it
+  comes from, in that tag's colour — so two tags declaring the same key can never be confused.
+  Untagging takes back exactly what the tag gave and nobody changed; a value you typed, and a key
+  another tag still declares, both stay. Nothing blank is ever written, so a field with no default
+  stays an offered chip in the panel until you click in a value. A tag can also ask for the
+  substrate's own fields (`tine.fields:: deadline=deadline;state=state`): the panel then offers the
+  record a **Deadline** chip that opens the date picker (and a state/priority chip that cycles), and
+  `tine.defaults:: deadline=2026-12-31` means every record of that tag STARTS with a Deadline. The
+  tag page lists those fields on every tag whether or not it declares them, so the row you see is not
+  a declaration: the row's **+** declares it for that tag, and only a declared field is ever given to
+  a record or takes a starting value.
+- **A tag added from the panel is a property (ADR 0094)** — the block's `Tags` row (click the
+  chips, or **+**) suggests the graph's tags: one the graph uses, one typed in this session, or a
+  page that declares itself a tag (a `tine.fields::` schema, `tine.tag-table:: true`) — so a tag
+  page you set up *before* its first record is suggested, not offered as "Create"; the **×** removes
+  a tag however the block came by it, and never rewrites another `tags::` item's spelling.
+- **No gesture of Tine places `#tag` in your text (ADR 0095)** — typing `#` in a block opens the
+  tag picker, and picking a row (or **Create `#name`**) APPLIES that tag to the block as its own
+  `tags::` property: the typed `#te` leaves the buffer (Ctrl+Z is one step, taking the tag back
+  with it) and the sentence keeps the words you wrote. `[[` still writes a page link — a link is
+  text. The same rule covers the sheets: the tags cell and a **tag board card move** write the
+  `tags::` property, and a move takes the source tag off wherever it lived. The block's own
+  `tags::` line stays out of the raw buffer (its editors are the panel's Tags row and the chips),
+  except on a page's own property block and on a block that is only properties — so the tag can
+  never be in the way of what you are typing. The tags themselves show as **chips on the text's
+  line** — the same `#name` chip an inline `#tag` is, in the tag page's colour, click to open it —
+  rather than a `tags: A, B` row. An inline `#tag` already in a file still reads and renders as a
+  tag everywhere, and only you remove it (the × in the Tags row, or editing the text).
 - **Slash commands** — `/grid`, `/table`, and `/board` convert the current block
   into the corresponding sheet face.
 - **Safety** — every grid gesture is a single undo step, and grid pages are

@@ -1,7 +1,11 @@
 # 0027 — Tags write-back and multi-valued group-by (tag boards)
 
 Status: accepted (Jul 7 2026, Phase 6c prerequisite; settled autonomously per
-the Sheets build mandate — listed under "Decisions Martin should review")
+the Sheets build mandate — listed under "Decisions Martin should review") —
+**amended 2026-12-26 by [0095](0095-nothing-places-a-tag-in-the-text.md)**: a
+gesture that ADDS or MOVES a tag writes the block's own `tags::` property
+(`writeTagPropertyDelta`), never the ` #tag` this ADR introduced; removing an
+inline `#tag` the person typed still uses the span-guided delta below.
 
 ## Context
 
@@ -14,13 +18,17 @@ group-by.
 
 ## Decision
 
-**Write-back is span-guided, delta-shaped.** `writeField(id, "tags", …)`
-gains add/remove of ONE tag per call (the API takes a delta, never the full
-list — no reconstruct-the-line writes):
+- Tags write-back is span-guided, delta-shaped — **and now writes the property, not the text**
+  ([0095](0095-nothing-places-a-tag-in-the-text.md)): `writeTagPropertyDelta(id, {add, remove})`
+  is the one writer every gesture uses (tags editor, sheet cell, board move, the `#` picker in the
+  block editor), so no gesture of the app places `#tag` in a person's sentence. The
+  `writeTagDelta` delta below is what REMOVES an inline tag the person typed:
 
 - **Add**: append ` #tag` at the end of the block's *first line* (multi-word
   page names → `#[[multi word]]`). Adding a tag the block already has is a
-  no-op.
+  no-op. **No gesture calls this half since [0095](0095-nothing-places-a-tag-in-the-text.md)** —
+  it is kept as the delta API's other side, and the spelling it builds (`tags.ts` `tagRef`) is
+  what the property writer borrows minus the `#`.
 - **Remove**: locate the tag's `Tag` inline via lsdoc's inline spans on the
   first line and cut exactly that byte range, then normalize the surrounding
   whitespace (never leave doubled spaces). lsdoc spans already exclude
@@ -47,9 +55,10 @@ list — no reconstruct-the-line writes):
 
 ## Consequences
 
-- Tag boards become possible with honest markdown round-trip: the file diff
-  of a card move is exactly one `#old` removed and one ` #new` appended on
-  one line.
+- Tag boards become possible with honest markdown round-trip: a card move's file diff is the
+  source tag leaving wherever it lived and one `tags::` item arriving (one `#old` cut, or one item
+  dropped, plus one item added on the `tags::` line — amended by
+  [0095](0095-nothing-places-a-tag-in-the-text.md)).
 - First-line-only editing is a real limitation (a body-line tag can't be
   removed from the board), traded for zero risk to block bodies; the cell
   falls back to opening the block for manual editing.

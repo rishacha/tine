@@ -3,7 +3,7 @@ import { activeLocale, msg, render, t, type Msg } from "../i18n";
 // trigger at the caret, and apply a chosen completion. No DOM — unit-testable.
 
 import { TEMPLATE_VARS } from "./templateVars";
-import { isBareTagPrefix, tagRef } from "../tags";
+import { isBareTagPrefix } from "../tags";
 import { propertyKeyNorm } from "../render/block";
 import { QUERY_MACRO_SCAFFOLD, QUERY_MACRO_SCAFFOLD_CARET } from "./queryMacroName";
 import { searchFold } from "./searchFold";
@@ -496,11 +496,6 @@ export function withRefCompletionSpace(
   if (!/(\]\]|\)\))$/.test(insertedText)) return { raw, caret };
   if (raw[caret] === " ") return { raw, caret };
   return { raw: raw.slice(0, caret) + " " + raw.slice(caret), caret: caret + 1 };
-}
-
-/** Build the inserted text for a tag (`#name` or `#[[multi word]]`). */
-export function tagInsert(name: string): string {
-  return tagRef(name);
 }
 
 export type LinkAutocompletePolicy = "adaptive" | "existing" | "typed";

@@ -22,20 +22,17 @@ import {
   autoPairEdit,
   applyFullWidthRefReplace,
   applyFullWidthCloserThrough,
-  pageInsert,
-  tagInsert,
   orderAcItems,
   COMMANDS,
   advancedBlockInsertion,
   filterAdvancedBlockCommands,
   commandScore,
   codeLanguageItems,
-  fuzzyScore, aliasOfLabel,
+  fuzzyScore,
   propertyKeyFold,
   propertyValueKeyAfterBoundary,
   type Trigger,
 } from "../editor/autocomplete";
-import { navigationName } from "../pageIndex";
 import { pluginManager } from "../plugins/manager";
 import { bindPluginBlockSnapshot, isPluginGraphOwnerCurrent } from "../plugins/ownership";
 import { autoPairInsertOnInput, wrapSelectionEdit, doubleRefKind, backspacePairEdit, SELECTION_WRAP } from "../editor/autopair";
@@ -159,6 +156,7 @@ import { blockListProps } from "./BlockList";
 import { childrenSheetConfig } from "../sheet/childrenSheet";
 import { SheetCellContext } from "../sheet/context";
 import { appendSheetCellChild, structuralSheetPasteNode } from "../sheet/mutations";
+import { cutTriggerText, writeTagPropertyDelta } from "../sheet/fields";
 import { cellBlockId, cellOwner, cellSurfaceKey, selectCellAfterEdit, moveCellAfterEdit, selectTopRowSeamAfterEdit } from "../sheet/selection";
 import { forbidsEditEntry } from "../editor/editTargets";
 import { SheetGrid } from "./SheetGrid";
@@ -167,6 +165,7 @@ import { blockPropertiesChrome } from "./BlockPropertiesChrome";
 import { ownsViewConfig } from "./BlockProperties";
 import { editorIsUniline as bufferIsUniline } from "./blockEditorText";
 import { type AcItem } from "./blockAcItem";
+import { createPageOrTagItem, pageOrTagItem } from "./blockAcItems";
 import { SHEET_CELL_BLOCKED_EDITOR_COMMANDS } from "./sheetCellCommands";
 import { SheetBoard } from "./SheetBoard";
 import { blockDtoExternalId } from "../blockIdentity";
@@ -184,6 +183,7 @@ import { blockFirstLine, formatForBlockId, isBlockEmbedMacro, listLineAt, neares
 import { commentFromEditor, replyOnEnter } from "../commentActions";
 import { AuthorChip, CommentComposer, CommentHeader, CommentQuoteHeader, MarginMarker, QuoteHighlightProvider } from "./CommentParts";
 import { commentEditorHide, commentFacts, marginNavigation, marginOutline } from "./blockComments";
+import { tagColumnHide } from "../editor/tagColumnHide";
 import { BlockRefCountBadge } from "./BlockRefCountBadge";
 import { documentHasFocus, documentOf, isElementTag, listen, newResizeObserver, nextFrame, onEachWindow, requestFrame, viewportOf, windowOf } from "../windowRealm";
 type SheetSlashView = "grid" | "table" | "board";
@@ -645,6 +645,9 @@ export function Editor(props: { id: string; propertySession?: ReturnType<typeof 
       && (node().originatedFromPageHeader || (!page.preBlock && propertyDraft));
   };
   const commentHide = commentEditorHide(node(), propertySession.facets(node().raw, pageFmt()).properties, pageFmt(), docNode);
+  // A tags-page record edits its BODY here: its columns live in the tag page's table and in the
+  // property rows, so they must not be text this buffer can break (same for Tine's own `at::`).
+  const tagHide = (sheetCell: boolean) => tagColumnHide(propertySession.facets(node().raw, pageFmt()).tags, propertySession.facets(node().raw, pageFmt()).properties, { sheetCell, keepTagsLine: isFirstPagePropertiesBlock(node().raw) || isPropertiesOnly(node().raw) });
   const isAnnot = () => annotationInfo(propertySession.facets(node().raw, pageFmt()).properties) !== null;
   const hideFn = () =>
     isAnnot() ? HIDE_ALL
@@ -656,13 +659,13 @@ export function Editor(props: { id: string; propertySession?: ReturnType<typeof 
       // properties inline; a sheet CELL keeps hiding the built-ins plus every `tine.*`
       // key. Hidden values stay authored data: the session rejoins them on commit, and
       // `isEditorEmpty` counts them as data (properties.ts).
-      : sheetCell ? SHEET_CELL_HIDE
+      : sheetCell ? tagHide(true) ?? SHEET_CELL_HIDE
       // The page's OWN property block is the exception: its `alias::`/`title::` lines
       // are the page preamble, so they stay in the buffer whatever the panel is doing.
       // Hiding them made the first block of a page lose its preamble text while the
       // panel was open (Block.pagePropertyEnter.test.tsx, GH #138).
       : props.manageProperties && !isFirstPagePropertiesBlock(node().raw) ? HIDE_ALL
-      : commentHide;
+      : commentHide === SHEET_CELL_HIDE ? tagHide(true) ?? SHEET_CELL_HIDE : tagHide(false) ?? commentHide;
   const editorParts = createMemo(() => propertySession.split(node().raw, hideFn(), pageFmt()));
   const editorValue = () => editorParts().visible;
   // GH #357: while the buffer IS one whole-block code fence the editor presents
@@ -1069,17 +1072,9 @@ export function Editor(props: { id: string; propertySession?: ReturnType<typeof 
       if (lease && lease !== completionLease) releaseLease(lease);
     }
     if (result.kind === "stale") return;
-    const pageItem = (name: string): AcItem =>
-      t.kind === "page"
-        ? { label: name, insert: pageInsert(name), get sub() { return aliasOfLabel(name, navigationName(name)); } }
-        : { label: `#${name}`, insert: tagInsert(name), get sub() { return aliasOfLabel(name, navigationName(name)); } }; // tag context reads "#name"
-    const createItem: AcItem =
-      t.kind === "page"
-        ? { get label() { return translate("editor-block-create", { name: String(q) }); }, insert: pageInsert(q) }
-        : { get label() { return translate("editor-block-create-tag", { name: String(q) }); }, insert: tagInsert(q) };
     setAcItems(orderAcItems(
-      result.value.map((page) => ({ name: page.name, matchClass: page.match_class, item: pageItem(page.name) })),
-      { name: q, item: createItem },
+      result.value.map((page) => ({ name: page.name, matchClass: page.match_class, item: pageOrTagItem(t.kind, page.name) })),
+      { name: q, item: createPageOrTagItem(t.kind, q) },
       { query: q, policy: linkAutocompletePolicy(), removeAccents: searchRemoveAccents() },
     ));
   };
@@ -1714,6 +1709,14 @@ export function Editor(props: { id: string; propertySession?: ReturnType<typeof 
       if (!lastId) { pushToast(msg("editor-block-outline-is-too-deep-to-insert"), "error"); return; }
       if (wasEmpty) deleteBlock(props.id);
       startEditing(lastId, docNode(lastId).raw.length);
+      return;
+    }
+    if (item.applyTag) {
+      // A `#` candidate APPLIES the tag to the block, never to the sentence (ADR 0095): the typed trigger goes (whitespace normalized, like any tag cut) and the block's own `tags::` is written, as ONE undo unit — so Ctrl+Z returns the text and the tag together, and nothing ever places `#tag` in the text.
+      const cut = cutTriggerText(ref.value, t.start, t.end);
+      withUndoUnit("tag:apply", [node().page], () => { commit(cut); writeTagPropertyDelta(props.id, { add: item.applyTag! }); });
+      closeAc();
+      queueMicrotask(() => { syncTextareaToStore(ref, cut, textareaValue(), t.start); ref.focus(); autosize(); });
       return;
     }
     switch (item.action) {

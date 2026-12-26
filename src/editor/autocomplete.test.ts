@@ -12,7 +12,6 @@ import {
   autoPairEdit,
   fullWidthRefReplace,
   pageInsert,
-  tagInsert,
   filterCommands,
   filterAdvancedBlockCommands,
   fuzzyScore,
@@ -413,11 +412,6 @@ describe("applyCompletion", () => {
     const t = detectTrigger("see [[log", 9)!; // query stops at caret 9
     const r = applyCompletion(raw, t.start, t.end, pageInsert("Logseq"));
     expect(r.raw).toBe("see [[Logseq]] rest");
-  });
-
-  it("tag with spaces uses #[[...]]", () => {
-    expect(tagInsert("multi word")).toBe("#[[multi word]]");
-    expect(tagInsert("simple")).toBe("#simple");
   });
 });
 

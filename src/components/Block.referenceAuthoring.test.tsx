@@ -125,7 +125,11 @@ describe("reference authoring", () => {
       await vi.waitFor(() => expect(document.body.querySelector(".autocomplete .ac-label")?.textContent).toBe(expected));
       expect(quickSwitch).toHaveBeenLastCalledWith("Fz", 100, { pageName: "Reference authoring", blockId: "reference-authoring", originalRaw: "" }, false);
       accept(textarea);
-      expect(textarea.value().trim()).toBe(kind === "page" ? "[[Fz]]" : "#Fz");
+      // A `[[` candidate inserts the link (`[[Fz]]`). A `#` one APPLIES the tag to the block
+      // (ADR 0095): nothing enters the sentence, and the block carries its own `tags::` — here the
+      // block has no prose, so its property line is what the buffer holds.
+      if (kind === "page") expect(textarea.value().trim()).toBe("[[Fz]]");
+      else expect(doc.byId["reference-authoring"].raw.trim()).toBe("tags:: Fz");
     } finally { dispose(); }
   });
 
@@ -167,7 +171,8 @@ describe("reference authoring", () => {
       } else {
         row.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
       }
-      await vi.waitFor(() => expect(textarea.value().trim()).toBe(kind === "page" ? "[[TineOutline]]" : "#TineOutline"));
+      await vi.waitFor(() => expect(kind === "page" ? textarea.value().trim() : doc.byId["reference-authoring"].raw.trim())
+        .toBe(kind === "page" ? "[[TineOutline]]" : "tags:: TineOutline"));
     } finally {
       dispose();
     }

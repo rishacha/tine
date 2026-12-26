@@ -1,8 +1,12 @@
 import { t } from "../i18n";
-import { Show, Switch, Match, createSignal, useContext, type JSX } from "solid-js";
+import { For, Show, Switch, Match, createSignal, useContext, type JSX } from "solid-js";
 import { pageByName, blockPageReadOnly, blockExternalId, type OutlineScope, type Node as ReadonlyNode } from "../document";
 import { visibleBody } from "../render/block";
 import { renderedProperties, type Facets } from "../render/facets";
+import { PageRef } from "../render/inline";
+import { tagNamesInPropertyValue, quotedTagPropertyValue } from "../tags";
+import { tagSchemaFields } from "../tagSchema";
+import "../styles/blockTags.css";
 import { AstBody } from "../render/body";
 import { DeferredStandaloneMacro } from "./DeferredStandaloneMacro";
 import { QueryMacro, EmbedMacro } from "./Macro";
@@ -139,7 +143,28 @@ function RenderedContent(props: {
     );
   };
 
-  const displayProps = () => renderedProperties(node().raw, fmt());
+  /** A column a tag page DECLARES lives in that tag's table and in the properties zone — its
+   *  own home (ADR 0087) — so it does not ALSO print as a metadata line under the bullet.
+   *  Other properties still read as rows, exactly as OG renders them. */
+  const declaredColumns = () => new Set(tagSchemaFields(facets().tags).map((field) => field.key.trim().toLowerCase()));
+  /** The tags this block carries in its own `tags::` property, as chips on the text's line
+   *  (ADR 0095) — the same chip an inline `#tag` renders as — so the row itself is not printed.
+   *  Only the PROPERTY's items: an inline `#tag` is already in the text, and a chip for it would
+   *  say the same thing twice. An entirely quoted value (`tags:: "a, b"`) names no tag. O(items). */
+  const propertyTags = () => {
+    const value = facets().properties.find(([key]) => key.trim().toLowerCase() === "tags")?.[1];
+    return value && !quotedTagPropertyValue(value) ? tagNamesInPropertyValue(value) : [];
+  };
+  const displayProps = () => renderedProperties(node().raw, fmt())
+    .filter(([key]) => {
+      const norm = key.trim().toLowerCase();
+      // A `tags::` value that NAMES tags is the chips above, never a row — the panel's tags row and
+      // the outline's chips are where a person meets their tags (ADR 0087/0095). A value that names
+      // none (`tags:: "a, b"` is literal text, and an empty one) keeps its row, so nothing a person
+      // wrote stops being visible.
+      if (norm === "tags" && propertyTags().length > 0) return false;
+      return !declaredColumns().has(norm);
+    });
   // The property editor's row and anchor while it is open. Only a writable block
   // gets the controls at all (blockPageReadOnly false), so a read-only projection
   // — an embed, the reference panel, a preview — keeps exactly the markup it had.
@@ -242,10 +267,18 @@ function RenderedContent(props: {
           (see renderBlocks headingLevel), so a `> quote`/table/etc. continuation in
           the same block renders at normal size — matching OG. */}
       {body()}
+      {/* The block's own `tags::` values, as the chips an inline `#tag` renders as (ADR 0095):
+          colour from the tag's page, click opens it. On the text's line, where a tag belongs —
+          never a `tags: A, B` row. */}
+      <Show when={propertyTags().length > 0}>
+        <span class="block-tags">
+          <For each={propertyTags()}>{(tag) => <><PageRef name={tag} blockId={props.id} tag />{" "}</>}</For>
+        </span>
+      </Show>
       {/* Same gate for the trailing chips. `clock()` is only non-null for a
           DONE/TODO/LATER block, so keying on the marker also keeps `logbookInfo`
           off every ordinary block's raw text. */}
-      <Show when={facets().marker || facets().scheduled || facets().deadline || displayProps().length > 0}>
+      <Show when={facets().marker || facets().scheduled || facets().deadline || propertyTags().length > 0 || displayProps().length > 0}>
       <Show when={clock()}>
         {(info) => <ClockBadge info={info()} />}
       </Show>

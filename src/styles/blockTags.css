@@ -1,0 +1,11 @@
+/* The tags a block carries in its OWN `tags::` property, rendered as chips on the text's line
+   (ADR 0095) — the same chips an inline `#tag` renders as, so both spellings look like tags and
+   neither says "tags:" in prose. A block's own `tags::` row therefore never prints as a property
+   row (render/PropertyRows keeps rows for everything else). */
+.block-tags {
+  white-space: normal;
+}
+
+.block-tags .tag:first-child {
+  margin-left: 0.25rem;
+}

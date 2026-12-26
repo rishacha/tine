@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Changed
+
+- Typing `#` in a block now APPLIES the tag to that block — as the block's own `tags::` property — instead of writing `#tag` into the sentence, and a block's `tags::` values now show as **chips on the text's line** (the same `#name` chip an inline `#tag` is, in the tag page's colour, click to open it) rather than a `tags: A, B` row below. The picker's rows (and its **Create `#name`** row) leave your text alone: the typed `#te` goes, the tag lands on the block, and one Ctrl+Z takes the tag back with the trigger it consumed. `[[` still writes a page link, and a `#tag` you wrote by hand still reads and renders as a tag everywhere. The sheets follow the same rule: a tag cell edit and a **tag board card move** write the property, and a move takes the source tag off wherever it lived (a card can no longer end up in two columns at once). A block's own `tags::` line also stays out of the editor buffer — its editors are the block's Tags row and its chips, so the tag is never in the way of what you are typing — except on a page's own property block, and on a block that is only properties.
+
 ### Fixed
 
 - On a Wayland session with no real display attached — a streaming or headless output, such as the writeback connector a Sunshine host uses — Tine now renders through X11 instead of Wayland. WebKitGTK laid the page out for a viewport far larger than the window there, so the interface appeared unstyled with tiny text and a YouTube embed painted black instead of showing its player. An ordinary desktop is unaffected. `TINE_X11=1` forces the fallback and `TINE_X11=0` disables it. Verified on Linux (Hyprland, Sunshine virtual output, WebKitGTK 2.54.3); the fallback is skipped when no X server is reachable.

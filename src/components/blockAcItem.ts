@@ -19,4 +19,8 @@ export interface AcItem {
   propertyName?: string;
   /** Existing or newly typed value for the active canonical property. */
   propertyValue?: string;
+  /** A TAG the `#` picker applies to the block (ADR 0095): the block's own `tags::` property,
+   *  through the ONE property writer — never `#tag` in the text. An item carrying this inserts
+   *  nothing into the sentence; it has no `insert`. */
+  applyTag?: string;
 }
