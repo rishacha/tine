@@ -1,13 +1,21 @@
 // Which names are TAGS (ADR 0087). A tag is a page, but not every page is a tag,
 // so the tags editor must never offer the page list — that is what made a tag look
-// like an ordinary page. Two sources, unioned:
+// like an ordinary page. Three sources, unioned:
 //
 //  1. **declared** — the graph's own answer, through the ONE query engine:
 //     `(all-page-tags)` (OG `rules.cljc:96-98`, `Attr::UsedAsTag`) answers the
 //     pages some page names in `tags::`. Graph-wide; one read per data revision.
-//  2. **seen** — the inline `#tags` of the pages this session has loaded (the
-//     journals feed is loaded, so a tag typed on any feed day counts) plus the
-//     page being edited.
+//  2. **seen** — the inline `#tags` and `tags::` values of the pages this session
+//     holds (the journals feed is loaded, so a tag typed on any feed day counts,
+//     and so does one on a page a pane or a route loaded).
+//  3. **self-declared** — a page that says what its records look like IS the
+//     database for them (ADR 0087: `tagPageTable.tagTableEnabled`, the SAME
+//     answer the page renders itself from — `tine.tag-table:: true` or a declared
+//     `tine.fields::`). Such a page is a tag the moment it is created, before any
+//     block carries it — which is exactly the case that made the editor offer
+//     "Create #test" for a `test` tag page the person had just given a schema.
+//     Read off the pages this session can read (a property needs its page
+//     loaded), so it is bounded by the working set, not the graph.
 //
 // Known limit, stated rather than hidden (ADR 0087): a tag first used on a page
 // this session never loaded is not *suggested* until that page loads or a page
@@ -20,7 +28,9 @@ import { backend } from "./backend";
 import { graphOwner, latestOwner, readOwned } from "./owned";
 import { changedAny, pageChangeKey } from "./changeKeys";
 import { graphEpoch } from "./graphSession";
-import { blockProperty, childIds, formatForBlock, mainPages, node, pageRoots } from "./document";
+import { blockProperty, childIds, formatForBlock, loadedPages, node, pageRoots } from "./document";
+import { tagTableEnabled } from "./tagPageTable";
+import { tagNamesInPropertyValue } from "./tags";
 import { facetsOf } from "./render/facets";
 
 /** Strip the display `#`, so `#fruit` and `fruit` are the same tag. */
@@ -37,9 +47,11 @@ function collect(subtree: readonly string[], out: Set<string>): void {
       if (name) out.add(name);
     }
     // A tag also lives in the block's `tags::` property (ADR 0027 lists both
-    // spellings), so a loaded page's property tags are tags of the graph too.
-    for (const value of (blockProperty(id, "tags") ?? "").split(",")) {
-      const name = bareTag(value);
+    // spellings), so a loaded page's property tags are tags of the graph too. The
+    // property's OWN reader spells them (`tags.ts` `tagNamesInPropertyValue`: bare,
+    // bracketed or `#`-prefixed — the same reader the block projection uses), so
+    // `[[Work Meals]]` names the tag `Work Meals`, never a second `[[Work Meals]]`.
+    for (const name of tagNamesInPropertyValue(blockProperty(id, "tags") ?? "")) {
       if (name) out.add(name);
     }
     collect(childIds(id), out);
@@ -78,15 +90,32 @@ export function blockTagNamesFrom(facetsTags: readonly string[], id: string): st
     }
   };
   for (const tag of facetsTags) push(tag);
-  for (const value of (blockProperty(id, "tags") ?? "").split(",")) push(value);
+  // The property's values, read by the property's own reader (a bracketed `[[Work Meals]]`
+  // is ONE tag, the same one an inline `#[[Work Meals]]` names) — the reader the block
+  // projection uses, so the chips here and the tag facet can never disagree.
+  for (const value of tagNamesInPropertyValue(blockProperty(id, "tags") ?? "")) push(value);
   return out;
 }
 
-/** The tags of every page this session has loaded. */
+/** The tags of every page this session holds — the feed, and the pages a route,
+ *  sidebar item or pane loaded without joining it (`loadedPages`). */
 function loadedTags(): string[] {
   const out = new Set<string>();
-  for (const page of mainPages()) collect(page.roots, out);
+  for (const page of loadedPages()) collect(page.roots, out);
   return [...out];
+}
+
+/** The pages this session holds that DECLARE THEMSELVES a tag: a page that says what its
+ *  records look like is the database for them (ADR 0087 — the same `tagTableEnabled` answer
+ *  Page.tsx renders the page from), so it is a tag before any block carries it. A journal or a
+ *  guide page is never one (Page.tsx's own test). O(pages held + their pre-blocks). */
+function selfDeclaredTagPages(): string[] {
+  const out: string[] = [];
+  for (const page of loadedPages()) {
+    if (page.kind !== "page" || page.guide || page.readOnly) continue;
+    if (tagTableEnabled(page.name)) out.push(page.name);
+  }
+  return out;
 }
 
 let installed: { tagNames: () => string[]; refresh: () => void } | null = null;
@@ -145,14 +174,20 @@ function ensureInstalled(): { tagNames: () => string[]; refresh: () => void } {
       })();
     };
     const seen = createMemo(() => {
-      // Any content change on a loaded feed page can change which tags the graph
+      // Any content change on a page this session holds can change which tags the graph
       // has shown us, so this is what the scan re-runs on.
-      changedAny(mainPages().map((page) => pageChangeKey(page.name)));
+      changedAny(loadedPages().map((page) => pageChangeKey(page.name)));
       return loadedTags();
     });
+    // The pages that declare themselves tags (see `selfDeclaredTagPages`). Reactive off the
+    // pages held and their pre-blocks, so a tag page created or given a schema in this session
+    // is suggested at once — the report this answers: a fresh `test` tag page set up with a
+    // schema was offered as "Create #test" because nothing carried `#test` yet.
+    const selfDeclared = createMemo(() => selfDeclaredTagPages());
     const tagNames = createMemo(() => {
       const names = new Set<string>(declared());
       for (const name of seen()) names.add(name);
+      for (const name of selfDeclared()) names.add(name);
       return [...names].sort((a, b) => a.localeCompare(b));
     });
     return { tagNames, refresh };

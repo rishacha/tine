@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { tagRef } from "./tags";
+import { tagNamesInPropertyValue, quotedTagPropertyValue, tagRef } from "./tags";
+
+describe("a `tags` property value names its tags (OG's autolinked list)", () => {
+  it("reads bare, bracketed and hash-prefixed entries, comma or space separated", () => {
+    expect(tagNamesInPropertyValue("Workout, [[Trip Planning]], #Health")).toEqual(["Workout", "Trip Planning", "Health"]);
+    expect(tagNamesInPropertyValue("[[A]] [[B]]")).toEqual(["A", "B"]);
+    expect(tagNamesInPropertyValue("#A,#B")).toEqual(["A", "B"]);
+    expect(tagNamesInPropertyValue("  one  ")).toEqual(["one"]);
+    expect(tagNamesInPropertyValue("")).toEqual([]);
+    expect(tagNamesInPropertyValue(",, ")).toEqual([]);
+  });
+
+  it("keeps an unterminated bracket's text rather than dropping the value", () => {
+    expect(tagNamesInPropertyValue("[[Open")).toEqual(["Open"]);
+  });
+
+  it("treats an entirely quoted value as literal, so it names no tag", () => {
+    expect(quotedTagPropertyValue("\"not a tag\"")).toBe(true);
+    expect(quotedTagPropertyValue(" \"a\", b ")).toBe(false);
+    expect(quotedTagPropertyValue("plain")).toBe(false);
+  });
+});
 
 describe("tagRef", () => {
   it("keeps parser-safe names bare, including non-ASCII", () => {

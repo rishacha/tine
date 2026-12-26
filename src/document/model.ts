@@ -322,6 +322,15 @@ export function pageByName(name: string): ReadonlyFeedPage | undefined {
   return i === undefined ? undefined : doc.pages[i];
 }
 
+/** EVERY page the session holds in memory, in working-set order. `mainPages()` is the feed
+ *  alone: a page route, a sidebar item or a right-pane load joins the working set without
+ *  joining the feed (workingSet.ts `loadRoutedPage`/`ensurePageLoaded`). A reader asking
+ *  "which pages can I read right now?" — their properties, their blocks — asks this, not the
+ *  feed. Reactive: the list follows loads and evictions. O(1); the pages are not copied. */
+export function loadedPages(): readonly ReadonlyFeedPage[] {
+  return doc.pages;
+}
+
 /** Record the identity chosen for a new page after its first successful save. */
 export function setPageId(name: string, id: string): void {
   untrack(updatePageIndex);

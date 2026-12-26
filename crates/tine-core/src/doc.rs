@@ -367,6 +367,13 @@ impl DocBlock {
             let tags = tags_from_blocks(&proj.blocks);
             let regions = crate::block_regions::from_blocks(&self.raw, self.is_org, &proj.blocks);
             crate::block_regions::extend_author_facet(&mut properties, &regions);
+            // OG's own `tags` property is a tag spelling too: its values autolink as page
+            // references (graph-parser property.cljs's linkable keys), so a block tagged
+            // `tags:: A` CARRIES the tag exactly as one spelling `#A` in its text does. Without
+            // this a tag held as metadata (ADR 0087's model) would vanish from the tag's table,
+            // its colour and its page — the record would simply stop being one.
+            let mut tags = tags;
+            collect_property_tags(&properties, &mut tags);
             let visible = regions
                 .apply(&self.raw, self.is_org, crate::block_regions::Edit::Visible)
                 .expect("parsed regions");
@@ -588,6 +595,65 @@ fn collect_tags_from_inline(
             Inline::Link { label, .. } => collect_tags_from_inline(label, out, seen),
             _ => {}
         }
+    }
+}
+
+/// The values of the block's own `tags` property, appended to `out` as tags. OG's property is a
+/// list of page references (`tags:: A, [[Multi Word]], #C`), and a value that is entirely quoted
+/// stays literal (OG's own rule) rather than naming a tag. O(property bytes).
+fn collect_property_tags(properties: &[(String, String)], out: &mut Vec<String>) {
+    let mut seen: std::collections::HashSet<String> =
+        out.iter().map(|tag| tag.to_lowercase()).collect();
+    for (key, value) in properties {
+        if !key.eq_ignore_ascii_case("tags")
+            || crate::reference_evidence::quoted_linkable_value(value)
+        {
+            continue;
+        }
+        for name in split_tag_property_value(value) {
+            push_tag(out, &mut seen, name);
+        }
+    }
+}
+
+/// The page names one `tags` property value spells. A value is a list separated by commas, or by
+/// whitespace where OG accepts it between two `[[..]]`, and each entry may be bare (`A`),
+/// bracketed (`[[A B]]`) or hash-prefixed (`#A`) — the spellings OG's tag editor and a person
+/// write. A bracketed name keeps its spaces; nothing else can. O(value bytes).
+fn split_tag_property_value(value: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '[' && chars.peek() == Some(&'[') {
+            chars.next();
+            let mut name = String::new();
+            while let Some(inner) = chars.next() {
+                if inner == ']' && chars.peek() == Some(&']') {
+                    chars.next();
+                    break;
+                }
+                name.push(inner);
+            }
+            push_tag_name(&mut out, &name);
+            current.clear();
+            continue;
+        }
+        if c == ',' || c.is_whitespace() {
+            push_tag_name(&mut out, &current);
+            current.clear();
+            continue;
+        }
+        current.push(c);
+    }
+    push_tag_name(&mut out, &current);
+    out
+}
+
+fn push_tag_name(out: &mut Vec<String>, raw: &str) {
+    let name = raw.trim().trim_start_matches('#').trim();
+    if !name.is_empty() {
+        out.push(name.to_string());
     }
 }
 
@@ -1306,6 +1372,22 @@ mod projection_tests {
         assert_eq!(block.visible_text(), "after [[New]]");
         assert!(block.projection().refs_contains("New"));
         assert!(!block.projection().refs_contains("Old"));
+    }
+
+    #[test]
+    fn a_tags_property_is_a_tag_spelling_like_an_inline_tag() {
+        // OG's `tags` property autolinks its values as page references, so a block tagged by the
+        // property carries the tag exactly as one spelling `#A` in its text does: bare, bracketed
+        // (spaces kept) and hash-prefixed entries all name their page.
+        let property = DocBlock::new("Gym trip\ntags:: Workout, [[Trip Planning]], #Health");
+        assert_eq!(property.tags(), ["Workout", "Trip Planning", "Health"]);
+        // First-seen wins and never repeats, whatever the spelling or the case.
+        let both = DocBlock::new("Gym #Workout\ntags:: workout, [[Workout]]");
+        assert_eq!(both.tags(), ["Workout"]);
+        // A value that is entirely quoted stays literal (OG's own rule), and an ordinary block
+        // with no `tags` row is untouched.
+        assert!(DocBlock::new("Note\ntags:: \"not a tag\"").tags().is_empty());
+        assert!(DocBlock::new("plain body").tags().is_empty());
     }
 
     #[test]

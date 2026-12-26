@@ -395,7 +395,7 @@ pub fn linkable_property_names<'a>(
     })
 }
 
-fn quoted_linkable_value(value: &str) -> bool {
+pub(crate) fn quoted_linkable_value(value: &str) -> bool {
     let whole = value.trim();
     whole.len() >= 2 && whole.starts_with('"') && whole.ends_with('"')
 }

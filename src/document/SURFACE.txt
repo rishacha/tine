@@ -105,6 +105,7 @@ loadFeed
 loadGuidePages
 loadRoutedPage  # why: route can be first graph load; arm saves without enabling capture scratch persistence; batch06d
 loadedPage
+loadedPages  # why: the tag index reads every page the session holds — the inline tags of a page a pane, sidebar or route loaded without joining the feed, and the tag pages that declare themselves — which the feed alone never names; batchLifeOS-tags-editor
 mainPages
 makeOwnNumberedList
 markDirty

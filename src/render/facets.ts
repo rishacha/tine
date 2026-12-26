@@ -14,6 +14,7 @@
 import { blockRegions, parseBlock } from "./parse";
 import { propertyKeyNorm } from "./block";
 import { DONE_MARKERS } from "../markers";
+import { quotedTagPropertyValue, tagNamesInPropertyValue } from "../tags";
 import type { Block, Format, Inline } from "./ast";
 import { facetKey as keyOf, seededFacetsOf } from "./seededFacets";
 export { seedFacets, clearSeededFacets, seededFacetCount } from "./seededFacets";
@@ -243,6 +244,16 @@ function tagsOf(blocks: readonly Block[]): string[] {
       for (const tag of b.htags) pushTag(out, seen, tag);
     }
     if ("inline" in b && Array.isArray(b.inline)) collectTagsFromInline(b.inline, out, seen);
+    // OG's own `tags` property is a tag spelling too (`tags:: A, [[B]]` autolinks as page refs):
+    // a block tagged by the property CARRIES the tag exactly as one spelling `#A` in its text
+    // does — the same rule the kernel's projection applies (crates/tine-core doc.rs). An
+    // entirely quoted value stays literal, so it names no tag.
+    if (b.kind === "properties") {
+      for (const [key, value] of b.props) {
+        if (key.trim().toLowerCase() !== "tags" || quotedTagPropertyValue(value)) continue;
+        for (const name of tagNamesInPropertyValue(value)) pushTag(out, seen, name);
+      }
+    }
   }
   return out;
 }
