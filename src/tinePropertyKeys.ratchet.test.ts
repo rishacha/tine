@@ -18,7 +18,9 @@ import path from "node:path";
 
 const ROOT = path.resolve(__dirname, "..");
 
-/** OG-owned keys Tine writes with OG's meaning, each with its OG owner. */
+/** OG-owned keys Tine writes with OG's meaning, each with its OG owner — or, for `color`, a
+ *  plain key the GRAPH owns that Tine must read and write unchanged rather than coin a second
+ *  spelling for (ADR 0087). */
 const OG_OWNED: Record<string, string> = {
   id: "OG block identity, graph-parser block.cljs (`id::` uuid)",
   collapsed: "OG fold state, handler/editor.cljs set-blocks-collapsed!",
@@ -28,6 +30,11 @@ const OG_OWNED: Record<string, string> = {
   template: "OG templates, handler/editor.cljs (`template::` names a template)",
   "template-including-parent": "OG templates, handler/editor.cljs insert-template!",
   "background-color": "OG block background, built-in property (ui/colors)",
+  // ADR 0087: the tag page's own presentation property, in that same plain `red`/`yellow`/CSS
+  // vocabulary. The graph owns the key — a user may already have written `color::` themselves —
+  // so Tine reads and writes exactly it (src/tagColors.ts, the tag page's colour row) rather
+  // than coining `tine.color` beside it and disagreeing with a graph that has the real one.
+  color: "the tag page's declared colour, ADR 0087 — the graph's own key, not a Tine-coined one",
   "query-properties": "OG query table columns, built-in `query-properties`",
   "logseq.order-list-type": "OG numbered lists, handler/editor.cljs",
   "hl-page": "OG PDF highlight, extensions/pdf (pdf/assets.cljs)",
@@ -63,6 +70,7 @@ const PASS_THROUGH: Record<string, [number, string]> = {
   "src/components/QuerySheet.tsx": [1, "the query builder's property test names the user's key"],
   "src/components/QueryVocabularyPicker.tsx": [2, "the query builder's property test names the user's key"],
   "src/components/SheetTable.tsx": [2, "removes a `tine.formula.*` / `tine.fields` home key"],
+  "src/components/TagPageHeader.tsx": [3, "the tag page's properties editor: the add row, the remove row and a declared column's value write the key the user named — a column's own name is their vocabulary, never Tine's to rename"],
   "src/document/convert.ts": [1, "queryBlockRaw: keys from appendQueryBlock callers (checked there)"],
   "src/document/edits/identity.ts": [1, "Org identity writer: `id`/`custom-id` from its caller"],
   "src/document/edits/paste.ts": [2, "paste keeps the pasted block's own properties"],
@@ -73,6 +81,11 @@ const PASS_THROUGH: Record<string, [number, string]> = {
   "src/render/renderedText.ts": [1, "copy-as-text prints the block's own properties"],
   "src/sheet/conversions.ts": [1, "clears TINE_SHEET_PROPS, all `tine.*`"],
   "src/sheet/fields.ts": [1, "a sheet cell edit writes the column's user property"],
+  // ADR 0093: a tag's declared fields are given to a block when the tag is added — the KEYS are
+  // the tag page's own vocabulary (`tine.fields:: name=type`), so Tine writes the key the schema
+  // named, exactly as the sheet's own column writer does. Two sites: seed the starting value,
+  // take back the seeded value on removal.
+  "src/tagFields.ts": [2, "a tag's declared fields are the tag page's keys (`tine.fields::`): seeding one and taking it back writes the schema's key, never a Tine-coined one"],
 };
 
 function walk(dir: string, keep: (file: string) => boolean, out: string[] = []): string[] {

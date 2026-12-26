@@ -415,6 +415,12 @@ export function SheetTable(props: {
     if (home.kind === "block") return blockWritable(home.id);
     return !(pageByName(home.name)?.readOnly ?? false);
   };
+  /** Whether this table may GAIN a column from its header. A children-backed table always may
+   *  (the column is just shown); a QUERY table — a tag page's table, or a query block — may when
+   *  its schema is writable, because there the new column is DECLARED, not merely displayed.
+   *  Without this the header rendered an empty spacer on a tag page, so the one place a person
+   *  looks for "add a column" had no column editor at all. */
+  const canAddField = () => props.rowSource === "children" || schemaWriteAllowed();
   const writeSchemaFields = (next: readonly FieldSpec[]) => {
     const home = schemaHome() ?? createSchemaHome();
     if (!home || !schemaWriteAllowed()) return;
@@ -841,6 +847,11 @@ export function SheetTable(props: {
     if (!clean || /[:\s]/.test(clean)) return;
     const field: FieldId = `prop:${clean}`;
     setExtraFields((cur) => (cur.includes(field) ? cur : [...cur, field]));
+    // On a TAG PAGE's table the columns are a page schema, so a column added here is DECLARED —
+    // that is what persists it, gives it a type to change, and makes every block marked with the
+    // tag show it. On a block table the existing two-step stands (add shows a column; "Declare
+    // field (text)" writes the schema), so nothing is declared behind the author's back.
+    if (props.schemaPage && schemaWriteAllowed()) declareField(field);
   };
 
   const openSheetMenu = (e: MouseEvent) => {
@@ -983,10 +994,10 @@ export function SheetTable(props: {
         <Show when={hasActionColumn()}>
           <div class="sheet-cell sheet-header-cell sheet-add-field">
             <Show
-              when={props.rowSource === "children" && addingColumn()}
+              when={canAddField() && addingColumn()}
               fallback={
                 <Show
-                  when={props.rowSource === "children"}
+                  when={canAddField()}
                   fallback={<span class="sheet-add-column-spacer" />}
                 >
                   <button

@@ -34,6 +34,16 @@ page-ui-show-tagged-blocks-as-a-table = Show tagged blocks as a table
 page-ui-table = ⊞ Table
 page-ui-tag-table-couldn-t-load = Tag table couldn't load: { $error }
 page-ui-add-row = Add { $value1 } row
+# A tag page (ADR 0087) is the database for its tag: what the page is, and the tag's own
+# properties (its colour first) under the title.
+tag-page-badge = Tag page
+tag-page-banner-hint = Every block tagged { $tag } is a row of the table below, and this page's own colour and properties are the ones under the title.
+tag-page-properties-title = Tag properties
+tag-page-properties-plain = Page property
+tag-page-color-label = Colour
+tag-page-color-none = No colour
+tag-page-properties-cancel = Cancel
+
 page-ui-move-this-day-s-unfinished-tasks-to-today = Move this day's unfinished tasks to today
 page-ui-carry-unfinished-tasks-today = Carry unfinished tasks → today
 page-ui-to-today = To today

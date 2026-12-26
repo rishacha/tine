@@ -102,6 +102,22 @@ export function isSheetBuiltinField(name: string): boolean {
   return (SHEET_BUILTIN_FIELDS as readonly string[]).includes(name);
 }
 
+/** The TYPE a builtin column's value actually has — the substrate's own, not a declared one:
+ *  `deadline` and `scheduled` are dates, `tags` a list, `state` a marker, `priority` a priority,
+ *  `page` a page. Every builtin column is visible whether or not a record carries a value yet
+ *  ("not every block has a deadline"), and each says what it is instead of a vague "builtin". */
+export function builtinTypeLabel(field: string): UiText {
+  switch (field) {
+    case "scheduled":
+    case "deadline": return msg("sheet-type-date");
+    case "tags": return msg("sheet-type-list");
+    case "state": return msg("sheet-type-marker");
+    case "priority": return msg("sheet-type-priority");
+    case "page": return msg("sheet-type-page");
+    default: return msg("sheet-type-builtin");
+  }
+}
+
 /** Visit stored schema entries, including unsupported types, O(value bytes).
  * An already split value avoids resplitting for lossless writers.
  * Key offsets are UTF-16 within each segment; callbacks can preserve every byte
@@ -119,7 +135,11 @@ export function visitFieldSchema(value: string | readonly string[], visit: (segm
   }
 }
 
-function scalarSafe(value: string): boolean {
+/** Whether a piece of a `tine.*` config value may be a scalar (§3.1's rule): non-blank, and free
+ *  of the syntax that would make the value mean something else. Exported because the tag
+ *  defaults grammar (`tagSchema.ts` `tine.defaults::`) is the same `k=v` family and must admit
+ *  exactly what the field grammar admits — one rule, not two spellings of it. */
+export function scalarSafe(value: string): boolean {
   return value.trim() !== "" && !/(\[\[|\(\(|\{\{|#|`|[=;\n\r])/.test(value);
 }
 

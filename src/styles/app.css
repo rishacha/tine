@@ -4530,9 +4530,12 @@ html[data-mobile-editing-dock] .app-container[data-mobile-drawer-mode="true"] :i
   text-decoration: none;
 }
 
-/* block properties (inline) */
+/* Block metadata is its OWN zone under the block's line — never text sharing the bullet's
+   line: the rows break to full-width lines however the row lays out its inline chips. */
 .block-properties {
   display: block;
+  width: 100%;
+  flex: 1 0 100%;
   font-size: 0.85em;
   color: var(--text-muted);
   margin-top: 2px;
@@ -4540,6 +4543,27 @@ html[data-mobile-editing-dock] .app-container[data-mobile-drawer-mode="true"] :i
 
 .block-properties .prop {
   display: block;
+}
+
+/* The property trigger. It appears in the block's right float while the line is hovered or
+   the panel is open (BlockPropertiesChrome decides when), so every writable block has a
+   visible way into its metadata zone without printing anything on the line at rest. */
+.block-properties-toggle {
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  padding: 0 6px;
+  margin-left: 6px;
+  background: var(--bg-primary);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  vertical-align: baseline;
+}
+.block-properties-toggle:hover,
+.block-properties-toggle[aria-expanded="true"] {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
 }
 
 .tagged-pages .references-header {

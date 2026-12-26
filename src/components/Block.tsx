@@ -504,7 +504,7 @@ export function Block(props: { id: string; hideRefCount?: boolean; forceExpanded
               </QuoteHighlightProvider>
             }
           >
-            <div class="authored-editor"><Show when={showsAuthor() && !bulletless()}><AuthorChip author={author()} menuOf={props.id} /></Show><Editor id={props.id} propertySession={propertySession} collapsed={collapsed} manageProperties={chrome.open() && ownsViewConfig(blockFacets().properties)} /></div>
+            <div class="authored-editor"><Show when={showsAuthor() && !bulletless()}><AuthorChip author={author()} menuOf={props.id} /></Show>{chrome.trigger()}<Editor id={props.id} propertySession={propertySession} collapsed={collapsed} manageProperties={chrome.managesProperties() && ownsViewConfig(blockFacets().properties)} /></div>
           </Show>
         </div>
         <MarginMarker parentId={props.id} comments={marginComments()} />

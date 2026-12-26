@@ -1092,7 +1092,7 @@ describe("SheetBoard", () => {
     dispose();
   });
 
-  it("Ctrl+Arrow on a tag board rewrites the raw tag token", () => {
+  it("Ctrl+Arrow on a tag board moves the tag: the source leaves the text, the target is the block's property", () => {
     loadTagBoard({
       keep: "Keep #alpha",
       move: "Read #alpha",
@@ -1103,7 +1103,9 @@ describe("SheetBoard", () => {
     setCellSel({ gridId: "board", row: 1, col: 0 });
     expect(handleCellSelectionKey(keydown("ArrowRight", { ctrlKey: true }))).toBe(true);
 
-    expect(doc.byId.move.raw).toBe("Read #beta");
+    // The card left the `alpha` column for `beta`: `#alpha` left its text (ADR 0095 — a move never
+    // leaves a tag behind) and the target column's tag is the block's own `tags::` property.
+    expect(doc.byId.move.raw).toBe("Read\ntags:: beta");
     expect(cellSel()).toEqual({ kind: "cell", gridId: "board", row: 0, col: 1 });
 
     dispose();
@@ -1126,7 +1128,7 @@ describe("SheetBoard", () => {
     expect(handleCellSelectionKey(keydown("ArrowRight", { ctrlKey: true }))).toBe(true);
     expect(doc.byId.todo.raw).toContain("#alpha");
     expect(doc.byId.todo.raw).not.toContain("#beta");
-    expect(doc.byId.todo.raw).toContain("#gamma");
+    expect(doc.byId.todo.raw).toContain("tags:: gamma");
     expect(doc.byId.other.raw).toBe(otherBefore);
     dispose();
   });
@@ -1137,7 +1139,7 @@ describe("SheetBoard", () => {
     expect(cellOwner(beta)).not.toBe(cellOwner({ ...beta, columnId: JSON.stringify("gamma"), col: 1 }));
   });
 
-  it("dragging a tag card between columns removes the source tag and appends the target tag", () => {
+  it("dragging a tag card between columns drops the source tag and writes the target as the property", () => {
     loadTagBoard({
       move: "Read #alpha",
       beta: "Other #beta",
@@ -1152,7 +1154,7 @@ describe("SheetBoard", () => {
     window.dispatchEvent(pointer("pointermove", 12, 0));
     window.dispatchEvent(pointer("pointerup", 12, 0));
 
-    expect(doc.byId.move.raw).toBe("Read #beta");
+    expect(doc.byId.move.raw).toBe("Read\ntags:: beta");
 
     document.elementFromPoint = prevElementFromPoint;
     dispose();
@@ -1191,7 +1193,7 @@ describe("SheetBoard", () => {
     document.elementFromPoint = prevElementFromPoint;
     await tick();
 
-    expect(doc.byId.move.raw).toBe("Read #gamma");
+    expect(doc.byId.move.raw).toBe("Read\ntags:: gamma");
     expect([...root.querySelectorAll(".sheet-board-header")].map((h) => h.textContent?.trim())).toEqual(["gamma1"]);
 
     dispose();

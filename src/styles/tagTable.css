@@ -1,0 +1,252 @@
+/* A tag page's own chrome (ADR 0087): the marker strip that says what the page IS, and the
+   visible column editor that says what its columns ARE (their fixed types). Its own file
+   because app.css is an oversized file the size ratchet forbids growing
+   (scripts/lib/og-enforcement.mjs, SIZE_LIMIT 1500). */
+
+.tag-page-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  margin: 0 0 6px;
+  border-bottom: 1px solid var(--border-color);
+}
+.tag-page-markers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tag-page-ref {
+  font-weight: 600;
+  color: var(--tine-tag-color, var(--text-secondary));
+}
+.tag-page-marker {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--bg-tertiary);
+}
+.tag-page-schema.declared {
+  color: var(--text-secondary);
+}
+.tag-page-column-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.tag-page-action,
+.tag-page-confirm {
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  padding: 2px 8px;
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.tag-page-action:hover,
+.tag-page-action.active,
+.tag-page-confirm:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+.tag-page-confirm[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.tag-page-readonly {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.tag-page-add-form,
+.tag-page-column-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.tag-page-name,
+.tag-page-type {
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  padding: 2px 6px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.tag-page-name {
+  min-width: 140px;
+}
+.tag-page-column-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+.tag-page-column-name {
+  font-size: 12px;
+  color: var(--text-primary);
+  min-width: 140px;
+}
+.tag-page-column-empty {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.tag-page-swatches {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tag-page-swatch {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.tag-page-swatch.selected {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 1px;
+}
+.tag-page-swatch-none {
+  background: none;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1;
+}
+.tag-page-swatch[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.tag-page-prop-input {
+  flex: 1 1 auto;
+  min-width: 160px;
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  padding: 2px 6px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.tag-page-prop-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tag-page-prop-add .tag-page-name {
+  flex: 1 1 auto;
+}
+
+.tag-page-remove {
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0 4px;
+}
+.tag-page-remove:hover {
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+/* A substrate field the tag page LISTS but the tag does not DECLARE yet (ADR 0093): the one click
+   that makes it a field of this tag's class, sitting exactly where the remove ✕ sits once it is
+   one. Without the declaration a record of this tag is never offered the field. */
+.tag-page-declare {
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0 4px;
+}
+.tag-page-declare:hover {
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+/* The tag page's HEADER chrome: the banner that says what kind of page this is, and the tag's
+   own properties — the colour first — under the title, where a page's properties always live. */
+.tag-page-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 6px;
+  font-size: 12px;
+}
+.tag-page-badge {
+  padding: 1px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tag-page-banner-tag {
+  font-size: 13px;
+}
+.tag-page-banner-hint {
+  color: var(--text-muted);
+}
+.tag-page-properties {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+.tag-page-properties-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tag-page-properties-title {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.tag-page-prop-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tag-page-prop-key {
+  min-width: 120px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.tag-page-color-value {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+/* A read-only tag page still shows every column's TYPE: the type is what makes it a column. */
+.tag-page-prop-type {
+  font-size: 11px;
+  color: var(--text-secondary);
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--bg-tertiary);
+}
+.tag-page-prop-refusal {
+  font-size: 11px;
+  color: var(--tine-danger-color, var(--palette-danger));
+}
+

@@ -225,6 +225,19 @@
   font-weight: 400;
 }
 
+/* The tag a row belongs to (ADR 0093): which CLASS declares this property, in the class's own
+   colour — so a block carrying two classes that declare the same key never leaves the owner a
+   guess. Same chip language as the tags row above (tagColors.ts sets --tine-tag-color here). */
+.block-properties-key-tag {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tine-tag-color, var(--tag-color)) 14%, transparent);
+  color: var(--tine-tag-color, var(--tag-color));
+  font-size: 11px;
+  font-weight: 400;
+}
+
 /* A typed value gets its own control: a time is a chip that links to its day plus a
    pencil that opens the picker, a checkbox is a checkbox. */
 .block-properties-time {

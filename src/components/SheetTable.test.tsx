@@ -650,7 +650,7 @@ describe("SheetTable", () => {
     }
   });
 
-  it("opens the tag sub-editor from a Tags cell and adds a tag inline", async () => {
+  it("opens the tag sub-editor from a Tags cell and adds a tag to the block's property", async () => {
     setDoc({
       byId: {
         table: { id: "table", raw: "Table\ntine.view:: table\ntine.fields:: tags", page: "Sheet", parent: null, children: ["r1"], collapsed: false },
@@ -678,7 +678,10 @@ describe("SheetTable", () => {
       await tick();
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       await tick();
-      expect(doc.byId.r1.raw).toContain("#lunch");
+      // The sub-editor is the block's tags editor (ADR 0094): an accepted tag is the block's own
+      // `tags::` property, so a table edit never rewrites the row's prose.
+      expect(blockProperty("r1", "tags")).toBe("restaurants, work, lunch");
+      expect(doc.byId.r1.raw).not.toContain("#lunch");
     } finally {
       dispose();
       document.body.innerHTML = "";

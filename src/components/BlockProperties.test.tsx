@@ -15,7 +15,8 @@ import { doc, setDoc } from "../document/model";
 import { BLOCK_COLOR_SWATCH } from "../blockColors";
 import { Block } from "./Block";
 import { DatePicker } from "./DatePicker";
-import { fieldTypeLabel } from "../sheet/config";
+import { builtinTypeLabel, fieldTypeLabel } from "../sheet/config";
+import { fieldLabel } from "../sheet/fields";
 import { render as renderText } from "../i18n";
 import { closeDatePicker } from "../ui";
 import { clearTransientLayersForTest } from "../transientLayers";
@@ -52,7 +53,10 @@ it("shows a declared type, and gives a time value its calendar-and-clock control
   document.body.append(root);
   const dispose = render(() => <><Block id="ticket" /><DatePicker /></>, root);
   try {
-    startEditing("ticket", 0);
+    // The panel is opened by ASKING for it — hovering the block's line, then clicking the
+    // trigger — never by entering the block.
+    hover(root);
+    toggle(root).click();
     await Promise.resolve();
     const row = [...panel()!.querySelectorAll<HTMLElement>(".block-properties-row")]
       .find((el) => el.querySelector(".block-properties-key")?.textContent?.includes("at"))!;
@@ -233,7 +237,8 @@ it("lets you add a property to a block that has none at all", async () => {
   const { root, dispose } = mountBlock("bare");
   try {
     expect(root.querySelector(".block-properties-toggle")).toBeNull();
-    startEditing("bare", 0);
+    hover(root);
+    toggle(root).click();
     await Promise.resolve();
     expect(panel()).not.toBeNull();
     expect([...document.body.querySelectorAll(".block-properties-key")].map((el) => el.textContent)).toEqual(["Tags"]);
@@ -249,6 +254,8 @@ it("lets you add a property to a block that has none at all", async () => {
     // The new property shows up as a row; it is not view config, so the buffer keeps it
     // inline too (the panel's add row and the text are two views of the same property).
     expect([...document.body.querySelectorAll(".block-properties-key")].map((el) => el.textContent)).toEqual(["Tags", "status"]);
+    startEditing("bare", 0);
+    await Promise.resolve();
     expect(editorIn(root).value()).toContain("status:: done");
   } finally {
     dispose();
@@ -258,17 +265,17 @@ it("lets you add a property to a block that has none at all", async () => {
 
 it("stays open when using the panel takes focus out of the block's editor", async () => {
   load();
-  const { dispose } = mountBlock();
+  const { root, dispose } = mountBlock();
   try {
-    startEditing("expenses", 0);
+    hover(root);
+    toggle(root).click();
     await Promise.resolve();
     expect(panel()).not.toBeNull();
     // Leaving the text editor must not unmount the panel under the pointer: it used
     // to vanish here, which is what swallowed the click on its own controls.
-    endEdit("select-block");
-    await Promise.resolve();
-    expect(panel()).not.toBeNull();
     startEditing("expenses", 0);
+    await Promise.resolve();
+    endEdit("select-block");
     await Promise.resolve();
     expect(panel()).not.toBeNull();
   } finally {
@@ -277,17 +284,16 @@ it("stays open when using the panel takes focus out of the block's editor", asyn
   }
 });
 
-it("opens the property editor when the block is clicked into, with the keys out of the text buffer", async () => {
+it("does NOT open the property editor when the block is clicked into — its keys still leave the buffer", async () => {
   load();
   const { root, dispose } = mountBlock();
   try {
-    // Clicking a block edits it. Its `tine.*` configuration is the same set a sheet
-    // cell hides (properties.ts), so the buffer shows the body alone and the panel is
-    // where those properties are edited as controls.
+    // Clicking a block edits IT, and opens nothing: the property editor appears only when
+    // it is asked for. The block's `tine.*` configuration still leaves the buffer (the same
+    // set a sheet cell hides, properties.ts), so the body is what the buffer shows.
     startEditing("expenses", 0);
     await Promise.resolve();
-    expect(panel()).not.toBeNull();
-    expect(viewOptions()).toEqual(["Table", "Grid", "Board"]);
+    expect(panel()).toBeNull();
     const bufferText = editorIn(root).value();
     expect(bufferText).toContain("Expenses");
     expect(bufferText).not.toContain("tine.view");
@@ -296,6 +302,27 @@ it("opens the property editor when the block is clicked into, with the keys out 
   } finally {
     dispose();
     document.body.innerHTML = "";
+  }
+});
+
+it("opens while the block is being edited — the block you are typing in keeps its trigger", async () => {
+  loadPlain();
+  const { root, dispose } = mountBlock("note");
+  try {
+    // Regression: the panel opens only when it is asked for (a click on the trigger), and
+    // the trigger lived in the RENDERED branch alone. Typing in a block therefore made its
+    // own properties unreachable — while the inline editor's `#` dropdown was right there.
+    startEditing("note", "Note".length);
+    editorIn(root).focus();
+    hover(root);
+    expect(root.querySelector(".block-properties-toggle")).not.toBeNull();
+    toggle(root).click();
+    await Promise.resolve();
+    expect(panel()).not.toBeNull();
+    expect(document.body.querySelector(".block-properties-tags-add")).not.toBeNull();
+  } finally {
+    dispose();
+    endEdit("page-navigation");
   }
 });
 
@@ -358,11 +385,150 @@ it("edits the block's tags from the panel and suggests TAGS, not every page", as
     await Promise.resolve();
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await Promise.resolve();
-    // The write is the one guarded tag write: inline `#dinner` on the block.
-    expect(doc.byId.lunch.raw).toContain("#dinner");
-    // And the chips follow it — inline tags lead, then the `tags::` values.
+    // The write is the panel's own kind of write: a property of the block (ADR 0094), so the
+    // sentence keeps the words the person wrote.
+    expect(blockProperty("lunch", "tags")).toBe("restaurants, work, dinner");
+    expect(doc.byId.lunch.raw).not.toContain("#dinner");
+    // And the chips follow it — the property's own order.
     expect([...document.body.querySelectorAll(".block-properties-tag-chips .tags-editor-chip-text")].map((el) => el.textContent))
-      .toEqual(["dinner", "restaurants", "work"]);
+      .toEqual(["restaurants", "work", "dinner"]);
+  } finally {
+    dispose();
+    document.body.innerHTML = "";
+  }
+});
+
+/** A graph where one tag declares a field with a STARTING VALUE (ADR 0093) and another declares a
+ *  field with none: adding the tag gives the block the first, and only the first. */
+function loadSeedable(): void {
+  setDoc({
+    byId: { bench: node("bench", "Bench press\n#Workout") },
+    pages: [
+      { name: page, kind: "page", title: page, preBlock: null, roots: ["bench"], format: "md", readOnly: false, guide: false },
+      { name: "Workout", kind: "page", title: "Workout", preBlock: "tine.fields:: reps=number", roots: [], format: "md", readOnly: false, guide: false },
+      { name: "Expense", kind: "page", title: "Expense", preBlock: "tine.fields:: amount=number;paid=checkbox\ntine.defaults:: amount=0", roots: [], format: "md", readOnly: false, guide: false },
+    ],
+    feed: [page],
+    loaded: true,
+  });
+}
+
+it("gives the block the tag's own starting values when the tag is added, and takes them back when it goes", async () => {
+  loadSeedable();
+  const { root, dispose } = mountBlock("bench");
+  try {
+    hover(root);
+    toggle(root).click();
+    await Promise.resolve();
+    document.body.querySelector<HTMLButtonElement>(".block-properties-tags-add")!.click();
+    await Promise.resolve();
+    const input = document.body.querySelector<HTMLInputElement>(".tags-editor-input")!;
+    input.value = "Expense";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await Promise.resolve();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await Promise.resolve();
+    // Tagging wrote the tag (as the block's own `tags::`, never `#tag` in its text, ADR 0094)
+    // AND the properties the tag declares: `amount` at the value the tag page says records start
+    // at, `paid` at `false` (a declared box is a box).
+    expect(blockProperty("bench", "tags")).toBe("Expense");
+    expect(doc.byId.bench.raw).not.toContain("#Expense");
+    expect(blockProperty("bench", "amount")).toBe("0");
+    expect(blockProperty("bench", "paid")).toBe("false");
+    // #Workout declares `reps` with no starting value, so nothing was invented for it.
+    expect(blockProperty("bench", "reps")).toBeNull();
+    // Untagging takes back what the tag gave: the row it added disappears with it. (The chip's
+    // remove is a mousedown handler — a click never reaches it.)
+    document.body.querySelector<HTMLButtonElement>(".tags-editor-chip-remove")!
+      .dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    await Promise.resolve();
+    expect(blockProperty("bench", "tags")).toBeNull();
+    expect(blockProperty("bench", "amount")).toBeNull();
+    expect(blockProperty("bench", "paid")).toBeNull();
+  } finally {
+    dispose();
+    document.body.innerHTML = "";
+  }
+});
+
+/** A tag that declares one of the SUBSTRATE's own fields (`deadline`, `state`, …), which is how a
+ *  class says a record of it HAS a plan date (ADR 0093). */
+function loadDeclaredDeadline(): void {
+  setDoc({
+    byId: { bench: node("bench", "Bench press\n#test") },
+    pages: [
+      { name: page, kind: "page", title: page, preBlock: null, roots: ["bench"], format: "md", readOnly: false, guide: false },
+      { name: "test", kind: "page", title: "test", preBlock: "tine.fields:: deadline=deadline;amount=number", roots: [], format: "md", readOnly: false, guide: false },
+    ],
+    feed: [page],
+    loaded: true,
+  });
+}
+
+it("offers the fields a tag declares even when they are the substrate's own — and Deadline opens its picker", async () => {
+  loadDeclaredDeadline();
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => <><Block id="bench" /><DatePicker /></>, root);
+  try {
+    hover(root);
+    toggle(root).click();
+    await Promise.resolve();
+    const offered = () => [...document.body.querySelectorAll<HTMLButtonElement>(".block-properties-offered-builtin")];
+    // The class's own field, named with its owner and the substrate's type — and the property the
+    // same tag declares is offered beside it as a property chip.
+    expect(offered().map((el) => el.textContent))
+      .toEqual([`${fieldLabel("deadline")} #test · ${renderText(builtinTypeLabel("deadline"))}`]);
+    expect([...document.body.querySelectorAll(".block-properties-offered-chip:not(.block-properties-offered-builtin)")]
+      .map((el) => el.textContent)).toEqual(["amount #test · number"]);
+    offered()[0].click();
+    await Promise.resolve();
+    // Clicking opens the field's OWN control — the same picker the block's `DEADLINE:` chip uses —
+    // and writes nothing until a day is chosen.
+    expect(document.body.querySelector(".date-picker")).not.toBeNull();
+    expect(doc.byId.bench.raw).not.toContain("deadline::");
+    expect(doc.byId.bench.raw).not.toContain("DEADLINE:");
+  } finally {
+    dispose();
+    closeDatePicker();
+    clearTransientLayersForTest();
+    document.body.innerHTML = "";
+  }
+});
+
+/** A block carrying TWO classes that declare the SAME property, with different types (ADR 0087's
+ *  union would otherwise hide which class a row came from). */
+function loadSharedKey(): void {
+  setDoc({
+    byId: { lunch: node("lunch", "Lunch #Expense #Business\namount:: 12") },
+    pages: [
+      { name: page, kind: "page", title: page, preBlock: null, roots: ["lunch"], format: "md", readOnly: false, guide: false },
+      { name: "Expense", kind: "page", title: "Expense", preBlock: "tine.fields:: amount=number\ncolor:: red", roots: [], format: "md", readOnly: false, guide: false },
+      { name: "Business", kind: "page", title: "Business", preBlock: "tine.fields:: amount=text;client=ref", roots: [], format: "md", readOnly: false, guide: false },
+    ],
+    feed: [page],
+    loaded: true,
+  });
+}
+
+it("says which tag a declared property row belongs to", async () => {
+  loadSharedKey();
+  const { root, dispose } = mountBlock("lunch");
+  try {
+    hover(root);
+    toggle(root).click();
+    await Promise.resolve();
+    const row = [...document.body.querySelectorAll<HTMLElement>(".block-properties-row")]
+      .find((el) => el.querySelector(".block-properties-key")?.textContent?.includes("amount"))!;
+    // Both classes declare `amount`: the FIRST tag to declare a key owns it (ADR 0087), and the row
+    // names it — in the tag's own colour, so two classes with one property can never be confused.
+    const owner = row.querySelector<HTMLElement>(".block-properties-key-tag")!;
+    expect(owner.textContent).toBe("#Expense");
+    expect(owner.style.getPropertyValue("--tine-tag-color")).toBe(BLOCK_COLOR_SWATCH.red);
+    // A property NO tag declares belongs to nobody, and says nothing.
+    const plain = [...document.body.querySelectorAll<HTMLElement>(".block-properties-row")]
+      .find((el) => el.querySelector(".block-properties-key")?.textContent?.includes("client"));
+    expect(plain).toBeUndefined();
   } finally {
     dispose();
     document.body.innerHTML = "";
@@ -385,9 +551,10 @@ function loadTaggedSchema(): void {
 
 it("offers the properties the block's tags declare — and writes nothing until told", async () => {
   loadTaggedSchema();
-  const { dispose } = mountBlock("bench");
+  const { root, dispose } = mountBlock("bench");
   try {
-    startEditing("bench", 0);
+    hover(root);
+    toggle(root).click();
     await Promise.resolve();
     const offered = () => [...document.body.querySelectorAll<HTMLButtonElement>(".block-properties-offered-chip")];
     expect(offered().map((el) => el.textContent)).toEqual(["sets #Workout · number", "reps #Workout · number", "weight #Workout · number"]);

@@ -97,3 +97,11 @@
 .tags-editor-row > span {
   color: var(--tine-tag-color, var(--tag-color));
 }
+
+/* The Create row — the inline dropdown's own (`editor-block-create-tag`): the typed name
+   AS a tag. It is not a tag the graph knows yet, so it wears no tag colour, and it sits
+   under the suggestions, separated from them. */
+.tags-editor-create {
+  color: var(--text-secondary);
+  border-top: 1px solid var(--border-color);
+}

@@ -17,6 +17,8 @@ import { editingId, editingOwner, activeSurface, endEdit, startEditing } from ".
 import { journalTitle, localDayKey, resyncCurrentDayForTest, setBackendClock, setCurrentDayKeyForTest } from "../journal";
 import type { JournalFeedPage, PageDto, PageRead, RefGroup } from "../types";
 import { TagPageTable, TagTableToggle } from "./Page";
+import { resetTagTableMarkForTest } from "../tagPageTable";
+import { BLOCK_COLOR_SWATCH } from "../blockColors";
 import { PageView, reloadJournalsFeedFromStart, withToday } from "./Page";
 import { focusBlock, mainPaneRouter, resetTabsToJournals, tabRoute } from "../router";
 import { bindTestHost, submittedPages } from "../document/host/wiring.test.support";
@@ -924,6 +926,23 @@ describe("tag-page table", () => {
           },
         ],
       },
+      // The tag page ITSELF: `(tag X)` also matches blocks that merely live on X (the engine's
+      // path-refs closure), so the engine really does answer with this group — the table must not
+      // render it, because a block that only lives on the tag page is not a record of the tag.
+      {
+        page: "Tag",
+        kind: "page",
+        blocks: [
+          {
+            id: "self-row",
+            raw: "self row text",
+            collapsed: false,
+            children: [],
+            tags: [],
+            properties: [],
+          },
+        ],
+      },
     ];
     vi.spyOn(backend(), "parseQuery").mockResolvedValue({
       query: { anchor: "block", filter: { kind: "true" }, source: { kind: "og", original: '(tag "Tag")', og_options: "" } },
@@ -949,11 +968,37 @@ describe("tag-page table", () => {
       if (!found) throw new Error("tag table toggle has not loaded");
       return found;
     });
+    // The graph says a block CARRIES this page as a tag, so the tag page marks itself as a table:
+    // the table is the default view, and this button's first job is to be able to turn it OFF.
+    await vi.waitFor(() => expect(readPageProperty("Tag", "tine.tag-table")).toBe("true"));
+    toggle.click();
+    expect(readPageProperty("Tag", "tine.tag-table")).toBeNull();
     toggle.click();
     expect(readPageProperty("Tag", "tine.tag-table")).toBe("true");
 
     await vi.waitFor(() => expect(root.textContent).toContain("Tagged row"));
     expect(root.textContent).toContain("Martin");
+    // ...and the tag page never row-lists ITSELF: the engine's `(tag X)` also matches blocks that
+    // live on X, and those are not records of the tag (ADR 0087).
+    expect(root.textContent).not.toContain("self row text");
+    // The tag page's own chrome rides WITH the table: what the page is (markers) and what its
+    // columns are (the visible column editor), never hidden behind a right-click.
+    expect(root.querySelector(".tag-page-columns")).not.toBeNull();
+    expect(root.querySelector(".tag-page-column-actions")).not.toBeNull();
+    // ...and the editor is USABLE: the Add-column control is on screen, not a read-only note.
+    expect(root.textContent).toContain("Add column");
+    expect(root.textContent).toContain("Columns");
+    expect(root.textContent).not.toContain("read-only");
+    // And the ONE place a person looks for it — the table header's own "+ Add column" — must
+    // actually be there on a QUERY-backed table (a tag page), not an empty spacer. Adding a
+    // column DECLARES it on the tag page, so it persists and every marked block shows it.
+    const ghost = root.querySelector(".sheet-add-column-ghost") as HTMLButtonElement;
+    expect(ghost).not.toBeNull();
+    ghost.click();
+    const input = root.querySelector(".sheet-add-field-input") as HTMLInputElement;
+    input.value = "amount";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(readPageProperty("Tag", "tine.fields")).toBe("amount=text");
 
     (root.querySelector(".sheet-add-row-ghost") as HTMLButtonElement).click();
     await flushMicrotasks();
@@ -965,6 +1010,91 @@ describe("tag-page table", () => {
     await vi.waitFor(() => expect(editingId()).toBe(newId));
 
     dispose();
+  });
+
+  // A tag page (ADR 0087) is a database for its tag, and the page must SAY so and let its tag
+  // be configured where a page's properties always live — under the title, colour first. The
+  // read-only rows a page header shows elsewhere are not what a tag page offers: they are
+  // editable here, through the one guarded page-property write.
+  it("says a tag page is a tag page, and edits the tag's properties — colour first — under the title", async () => {
+    const name = "TagHeader";
+    const dto: PageDto = { name, title: name, kind: "page", format: "md", blocks: [],
+      pre_block: "tine.fields:: amount=number\ncolor:: red\nowner:: Risha" };
+    vi.spyOn(backend(), "getPage").mockResolvedValue(dto as PageRead);
+    vi.spyOn(backend(), "parseQuery").mockResolvedValue({
+      query: { anchor: "block", filter: { kind: "true" }, source: { kind: "og", original: '(tag "TagHeader")', og_options: "" } },
+      view: {},
+    });
+    vi.spyOn(backend(), "queryRun").mockResolvedValue({
+      anchor: "block", groups: [], diagnostics: [],
+      report: { ran: ["tag"], ignored: [], supported: true }, total: 0, exceeded: false,
+    });
+    mainPaneRouter.replaceActiveRoute({ kind: "page", name, pageKind: "page" });
+    const mounted = mount(() => <PageView />);
+    try {
+      await vi.waitFor(() => expect(mounted.root.querySelector(".tag-page-badge")).not.toBeNull());
+      // At the top: what kind of page this is, and which tag — in the tag's own colour.
+      const banner = mounted.root.querySelector<HTMLElement>(".tag-page-banner")!;
+      expect(banner.querySelector(".tag-page-badge")?.textContent).toBe("Tag page");
+      expect(banner.querySelector<HTMLElement>(".tag-page-banner-tag")!.style.getPropertyValue("--tine-tag-color"))
+        .toBe(BLOCK_COLOR_SWATCH.red);
+      const titleRow = mounted.root.querySelector<HTMLElement>(".page-title-row")!;
+      expect(banner.compareDocumentPosition(titleRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // Under the title, editable, colour first — the tag's declared column with its TYPE, then its
+      // plain page property — and never the read-only header rows.
+      const props = mounted.root.querySelector<HTMLElement>(".tag-page-properties")!;
+      expect(titleRow.compareDocumentPosition(props) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect([...props.querySelectorAll(".tag-page-prop-key")].map((el) => el.textContent))
+        .toEqual(["Colour", "amount", "State", "Priority", "Scheduled", "Deadline", "Tags", "Page", "owner"]);
+      // The read-only header rows keep only what this editor leaves alone — here the schema,
+      // whose own editor is the column strip above the table: one property, one surface.
+      expect([...mounted.root.querySelectorAll(".page-properties .prop-key")].map((el) => el.textContent))
+        .toEqual(["tine.fields"]);
+      props.querySelector<HTMLButtonElement>('.tag-page-swatch[aria-label="green"]')!.click();
+      await flushMicrotasks();
+      expect(readPageProperty(name, "color")).toBe("green");
+      expect(banner.querySelector<HTMLElement>(".tag-page-banner-tag")!.style.getPropertyValue("--tine-tag-color"))
+        .toBe(BLOCK_COLOR_SWATCH.green);
+      // The colour's own control is the one way back to "no colour" — never a dead end.
+      expect(props.querySelector(".tag-page-swatch-none")!.getAttribute("aria-pressed")).toBe("false");
+    } finally {
+      mounted.dispose();
+    }
+  });
+
+  it("marks a page the graph uses as a tag, and keeps it a table-only page", async () => {
+    resetTagTableMarkForTest();
+    const name = "Pure tag";
+    // No schema, no `tine.tag-table::` — nothing declares this page a tag. One block elsewhere
+    // CARRIES it as a tag, which is ADR 0087's definition, so the page must become its table.
+    const dto: PageDto = { name, title: name, kind: "page", format: "md", pre_block: null,
+      blocks: [{ id: "own-block", raw: "a note typed on the tag page", collapsed: false, children: [] }] };
+    vi.spyOn(backend(), "getPage").mockResolvedValue(dto as PageRead);
+    vi.spyOn(backend(), "parseQuery").mockResolvedValue({
+      query: { anchor: "block", filter: { kind: "true" }, source: { kind: "og", original: '(tag "Pure tag")', og_options: "" } },
+      view: {},
+    });
+    vi.spyOn(backend(), "queryRun").mockResolvedValue({
+      anchor: "block",
+      groups: [{ page: "Somewhere", kind: "page", blocks: [
+        { id: "row", raw: "Bench press #[[Pure tag]]", collapsed: false, children: [], tags: ["Pure tag"], properties: [] },
+      ] }],
+      diagnostics: [], report: { ran: ["tag"], ignored: [], supported: true }, total: 1, exceeded: false,
+    });
+    mainPaneRouter.replaceActiveRoute({ kind: "page", name, pageKind: "page" });
+    const mounted = mount(() => <PageView />);
+    try {
+      // A tag page: the banner, the tag's properties, and its rows — with no schema declared.
+      await vi.waitFor(() => expect(mounted.root.querySelector(".tag-page-badge")).not.toBeNull());
+      expect(mounted.root.querySelector(".tag-page-properties")).not.toBeNull();
+      expect(mounted.root.textContent).toContain("Bench press");
+      // The mark is one visible page property (`tine.tag-table:: true`), never a hidden rule.
+      expect(readPageProperty(name, "tine.tag-table")).toBe("true");
+      // TABLE ONLY: the page's own outline is gone — a tag page is not a place to type blocks.
+      expect(mounted.root.querySelector('[data-block-id="own-block"]')).toBeNull();
+    } finally {
+      mounted.dispose();
+    }
   });
 
   // Master GH #549 sibling: a published export has no query engine behind

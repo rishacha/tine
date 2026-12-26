@@ -46,6 +46,10 @@ sheet-type-enum = choice
 sheet-type-checkbox = checkbox
 sheet-type-list = list
 sheet-type-ref = ref
+sheet-type-builtin = builtin
+sheet-type-marker = marker
+sheet-type-priority = priority
+sheet-type-page = page
 
 sheet-sheet-table-this-order-cannot-be-saved-while-a-computed-column-is = This order cannot be saved while a computed column is visible.
 
@@ -166,3 +170,34 @@ property-editor-could-not-save = Could not save the property
 property-view-table = Table
 property-view-grid = Grid
 property-view-board = Board
+
+# A tag page IS a database (ADR 0087), so what it is and what its columns are must be visible
+# — never hidden behind a right-click. These label the tag page's own column editor.
+tag-page-columns-add = Add column
+tag-page-columns-choices = Choices, comma-separated
+## The value a tag's field starts at when the tag is added to a block (ADR 0093). Blank means
+## the field is offered rather than written.
+tag-page-columns-default = Starts at
+## The one click that DECLARES a substrate field the tag page merely lists (`deadline`, `state`, …):
+## the row is there on every tag page, but a record is only ever given a field the tag declares.
+tag-page-columns-declare = Add { $field } to this tag
+tag-page-columns-name = Column name
+tag-page-columns-type = Type
+tag-page-columns-confirm = Add
+tag-page-columns-cancel = Cancel
+tag-page-columns-list = Columns
+tag-page-columns-remove = Remove this column
+tag-page-columns-declared = declared schema
+tag-page-columns-undeclared = no schema yet
+tag-page-columns-empty = No columns declared yet — add one to describe this tag's blocks.
+tag-page-columns-readonly = This page is read-only, so its columns cannot be changed here.
+# $count (number): the rows the tag table shows.
+tag-page-columns-rows = { NUMBER($count, useGrouping: 0) } { $count ->
+        [one] row
+       *[other] rows
+    }
+# $count (number): the columns the tag page declares.
+tag-page-columns-count = { NUMBER($count, useGrouping: 0) } { $count ->
+        [one] column
+       *[other] columns
+    }

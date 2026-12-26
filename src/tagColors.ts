@@ -20,17 +20,33 @@ export function tagPageName(name: string): string {
   return navigationName(name.trim());
 }
 
-/** The CSS colour this tag renders in, or `undefined` when its page declares none. */
-export function tagColor(name: string): string | undefined {
-  const value = readPageProperty(tagPageName(name), "color")?.trim();
+/** The CSS colour a RESOLVED page name declares (`color:: <value>` on that page), or
+ *  `undefined`. This is the reader for a caller that already holds the tag's page name — a
+ *  tag page rendering its own chrome — so it needs no case-fold or alias resolution and
+ *  touches no page index. {@link tagColor} adds that resolution for a tag TEXT. */
+export function tagColorOfPage(pageName: string): string | undefined {
+  const value = readPageProperty(pageName, "color")?.trim();
   if (!value) return undefined;
   return BLOCK_COLOR_SWATCH[value.toLowerCase()] ?? value;
+}
+
+/** The CSS colour this tag renders in, or `undefined` when its page declares none. */
+export function tagColor(name: string): string | undefined {
+  return tagColorOfPage(tagPageName(name));
 }
 
 /** The inline style that puts {@link tagColor} on a rendered tag. `.tag` and
  *  `.sheet-tag-chip` already read `--tine-tag-color` (app.css), so setting the
  *  variable is the whole mechanism. */
 export function tagColorStyle(name: string): { "--tine-tag-color": string } | undefined {
-  const color = tagColor(name);
+  return tagStyle(tagColor(name));
+}
+
+/** {@link tagColorStyle} for a caller that already holds the resolved page name. */
+export function tagColorStyleOfPage(pageName: string): { "--tine-tag-color": string } | undefined {
+  return tagStyle(tagColorOfPage(pageName));
+}
+
+function tagStyle(color: string | undefined): { "--tine-tag-color": string } | undefined {
   return color ? { "--tine-tag-color": color } : undefined;
 }

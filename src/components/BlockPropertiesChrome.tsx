@@ -8,7 +8,7 @@
 // edited and a click on the trigger overrides that either way; the trigger is revealed
 // by hovering the block's line, so a block's rendered text carries no editor chrome at
 // rest (SheetGrid/QueryMacroSource assert exactly that).
-import { Show, createEffect, createSignal, type JSX } from "solid-js";
+import { Show, createSignal, type JSX } from "solid-js";
 import { t } from "../i18n";
 import { BlockProperties } from "./BlockProperties";
 
@@ -17,8 +17,12 @@ export interface BlockPropertiesChrome {
   trigger: () => JSX.Element;
   /** The panel itself. Renders nothing while it is closed. */
   panel: () => JSX.Element;
-  /** True while the panel is open: the editor's buffer hides its `tine.*` keys then. */
+  /** True while the panel is open. The panel opens only when it is asked for (a click on
+   *  the trigger), never because a block was created or entered. */
   open: () => boolean;
+  /** True while this zone owns the block's property list, so the editor's buffer hides the
+   *  whole of it: while the panel is open, and while the block is edited at all. */
+  managesProperties: () => boolean;
   /** The block's line was entered: the trigger appears. */
   enter: () => void;
   /** The block's line was left: the trigger hides again (the open panel stays). */
@@ -41,23 +45,21 @@ export function blockPropertiesChrome(
   },
 ): BlockPropertiesChrome {
   const [hovered, setHovered] = createSignal(false);
-  // `null` follows the block's own edit state; a click on the trigger pins it.
+  /** The panel is OPEN only when it was asked for: creating or editing a block never opens it
+   *  by itself. `null` means the reader has not said yet, which is closed. */
   const [choice, setChoice] = createSignal<boolean | null>(null);
-  const open = () => choice() ?? opts.editing();
+  const open = () => choice() === true;
+  /** Whether the EDITOR hands the whole property list to this zone: true while the panel is
+   *  showing it, and while the block is being edited at all. That is a fact about the buffer —
+   *  a block that owns its view config must not dump its `tine.fields::` schema back as text —
+   *  and not about what is on screen, so it does not make the panel appear. */
+  const managesProperties = () => choice() === true || opts.editing();
   /** EVERY writable block can carry properties — the panel's add row is how the first
-   *  one is created — so the editor is available on all of them. Its trigger appears at
-   *  rest only where there is something to open; everywhere else the panel arrives with
-   *  the block's own edit session, which keeps the outline free of chrome. */
+   *  one is created — so the editor is available on all of them, and its trigger appears
+   *  on the block's line as soon as the line is hovered (or the panel is open). Nothing
+   *  about the block's metadata is printed as text while the trigger is hidden. */
   const available = () => !opts.readOnly();
-  const showTrigger = () => available() && (opts.hasProperties() || open()) && (open() || hovered());
-  // Once editing has opened the panel, PIN it. Using the panel moves focus out of the
-  // text editor, so a panel that followed `editing()` live unmounted under the pointer
-  // — the click on its own control never landed, and it looked like a dropdown that
-  // closed on touch. Interacting with the panel keeps the block's edit session; ✕ or
-  // the trigger is what closes it.
-  createEffect(() => {
-    if (opts.editing() && choice() === null) setChoice(true);
-  });
+  const showTrigger = () => available() && (open() || hovered());
   return {
     trigger: () => (
       <Show when={showTrigger()}>
@@ -77,6 +79,7 @@ export function blockPropertiesChrome(
       </Show>
     ),
     open,
+    managesProperties,
     enter: () => setHovered(true),
     leave: () => setHovered(false),
   };

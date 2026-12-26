@@ -100,14 +100,28 @@ for (const pre of [
     try {
       await tick(); await tick();
       const keys = pre.startsWith("file::") ? ["file", "hls-page"] : ["tine.fields", "tine.table-widths"];
+      // A page that declares `tine.fields::` IS a tag page (ADR 0087): the schema is the
+      // database for the blocks carrying the tag, so the page IS its table — there is no
+      // preamble block to open an editor on, which makes the guarantee below hold by
+      // construction, and the keys stay the page's own properties either way.
+      const isTagPage = !pre.startsWith("file::");
       expect([...root.querySelectorAll(".page-properties .prop-key")].map(el => el.textContent)).toEqual(keys);
-      root.querySelector(".page-properties")!.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
-      await tick();
-      expect(maybeEditorIn(root)).not.toBeNull();
-      endEdit("blur"); await tick(); await tick();
-      expect([...root.querySelectorAll(".page-properties .prop-key")].map(el => el.textContent)).toEqual(keys);
-      expect([...root.querySelectorAll(".ls-block")].map((b) => (b as HTMLElement).dataset.blockId)).toEqual(["o1"]);
-      expect(await flushPage(dto.name)).toBe(true);
+      if (!isTagPage) {
+        root.querySelector(".page-properties")!.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+        await tick();
+        expect(maybeEditorIn(root)).not.toBeNull();
+        endEdit("blur"); await tick(); await tick();
+        expect([...root.querySelectorAll(".page-properties .prop-key")].map(el => el.textContent)).toEqual(keys);
+        expect([...root.querySelectorAll(".ls-block")].map((b) => (b as HTMLElement).dataset.blockId)).toEqual(["o1"]);
+        expect(await flushPage(dto.name)).toBe(true);
+      } else {
+        // No outline on a tag page at all: the preamble text can never turn into a bullet, the
+        // page presents itself as the tag's table, and rendering it rewrites nothing — the keys
+        // above are still the page's own, and no write was needed.
+        expect([...root.querySelectorAll(".ls-block")]).toEqual([]);
+        expect(root.querySelector(".tag-page-properties")).not.toBeNull();
+        expect(isDirty(dto.name)).toBe(false);
+      }
       for (const written of submittedPages(save)) expect(written.pre_block).toBe(pre);
     } finally { dispose(); }
   });

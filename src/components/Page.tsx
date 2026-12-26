@@ -5,7 +5,7 @@ import { PageBody } from "./PageBody";
 import { t, msg } from "../i18n";
 import { reportUiFailure, reportUnreadableFiles } from "../uiFailure";
 import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, untrack, useContext, type JSX } from "solid-js";
-import { mainPages, pageByName, loadFeed, appendFeed, emptyPage, withToday, toLoadablePage, loadRoutedPage, setFeedExtender, formatForBlock, readPageProperties, setPageProperty, appendToTodayJournal, ensureEmptyBlock, insertEmptyChildBlock, promotePagePreamble, beginPageHeaderEdit, pageHeaderProperties, isBlockMoving, isDirty, isSaving, installPageIdentityNavigation, rekeyPageIdentityByPath, type FeedPage, node as docNode, feedNames, isLoaded, loadedPage, pinPageWhileDrafting, clearSelection } from "../document";
+import { mainPages, pageByName, loadFeed, appendFeed, emptyPage, withToday, toLoadablePage, loadRoutedPage, setFeedExtender, formatForBlock, readPageProperties, setPageProperty, ensureEmptyBlock, insertEmptyChildBlock, promotePagePreamble, beginPageHeaderEdit, pageHeaderProperties, isBlockMoving, isDirty, isSaving, installPageIdentityNavigation, rekeyPageIdentityByPath, type FeedPage, node as docNode, feedNames, isLoaded, loadedPage, pinPageWhileDrafting, clearSelection } from "../document";
 import { resolveRouteBlock, sameRoute, pageTargetFromFeedPage, pageTargetFromRoute, pageTargetMatchesLoaded, openPageTargetInNewTab, openInNewTab, type PaneRouter } from "../router";
 import { PaneContext, focusedPaneId, focusedRouter, openRouteInOtherPane, rewritePageTargetAcrossPanes } from "../panes";
 import { internalLinkAuxClick, internalLinkDest, internalLinkMouseDown } from "../linkGesture";
@@ -19,7 +19,7 @@ import { PageLoadError, createPinnedPathRecovery, pageOpenMismatch, recordPageOp
 import { EXPORTS_MARKER, JOURNAL_SECTIONS_MARKER, hasMarker } from "../tineKeys";
 import { captureBinding, clearOnBindingInvalidated, graphScopedSignal } from "../binding";
 import { createTagTableResource } from "../tagTable";
-import { tagTableEnabled, TAG_TABLE_PROP } from "../tagPageTable";
+import { tagTableEnabled, TAG_TABLE_PROP, taggedByBlocks, markTagPageAsTable } from "../tagPageTable";
 import { graphOwner, latestOwner, readOwned, type Owner } from "../owned";
 import { blockRef, isConflicted, pageLoadRefusalMessage, reportPageLoadRefusal, whenPageReplaceable, type PageLoadRefusal } from "../document";
 import { carryDay, carryPrevDay, carryDaysBack } from "../carry";
@@ -38,7 +38,6 @@ import { FailureBoundary } from "./FailureBoundary";
 import { BlockRenderBoundary } from "./BlockRenderBoundary";
 import { UnlinkedReferences } from "./UnlinkedReferences";
 import { JournalSectionsHeader, TodaySections } from "./TodaySections";
-import { SheetTable } from "./SheetTable";
 import { TodayTaskSummary } from "./TodayTaskSummary";
 import { selectedThemePresentation } from "../themeGallery";
 import { NamespaceCrumb, NamespaceHierarchy } from "./Namespace";
@@ -47,8 +46,9 @@ import { InlineText, PageRef } from "../render/inline";
 import { EmojiText } from "../render/emoji";
 import { journalTitle, currentDayKey, localDateFromDayKey, localDayKey, appNow, parseJournalTitle } from "../journal";
 import { editingId, endEditForSurface, startEditing } from "../editorController";
-import type { JournalFeedPage, PageRead, PageReadSource, RefGroup } from "../types";
-import { tagRef } from "../tags";
+import type { JournalFeedPage, PageRead, PageReadSource } from "../types";
+import { TagPageTable } from "./TagPageTable";
+import { TagPageBanner, TagPageProperties, tagPageShowsProperty } from "./TagPageHeader";
 import { copyGuideIntoGraph, ensureGuidePagesLoaded, isGuidePageName } from "../guide";
 import { rendersAsPageHeader, splitPagePreamble } from "../editor/properties";
 import { shouldOpenTextContextMenu } from "../contextMenuPolicy";
@@ -1040,6 +1040,14 @@ function PageSection(props: { page: FeedPage; seen?: boolean; children?: JSX.Ele
   // The page header shows the same answerer the properties panel lists; a first
   // root rendered as an ordinary block (being edited, or not a header) is excluded.
   const headerProperties = () => pageHeaderProperties(props.page, firstPropertiesId() ? null : props.page.roots[0] ?? null);
+  // A tag page (ADR 0087) IS a database for its tag. It says so at the top (TagPageBanner), and
+  // the tag's own properties — its colour first — are editable under the title
+  // (TagPageProperties), which is why the read-only rows below do not render here.
+  const tagPage = () => props.page.kind === "page" && !props.page.guide && tagTableEnabled(props.page.name);
+  // The header's read-only rows: the page's properties THIS tag editor does not offer, so a
+  // property is never shown, and so never written, by two surfaces at once.
+  const headerRows = () => headerProperties().filter(([k]) =>
+    !isRenderHiddenPageProp(k, graphMeta()?.block_hidden_properties) && !(tagPage() && tagPageShowsProperty(k)));
   const rootsToRender = () => firstPropertiesId() ? props.page.roots.slice(1) : props.page.roots;
   const preambleContent = () => props.page.format === "md" ? splitPagePreamble(props.page.preBlock).content : null;
   const editSurface = () => pane.paneId === "main" ? "main" : `pane:${pane.paneId}`;
@@ -1125,6 +1133,9 @@ function PageSection(props: { page: FeedPage; seen?: boolean; children?: JSX.Ele
     <div class="page-section">
       <Show when={props.page.kind === "page"}>
         <NamespaceCrumb name={props.page.name} />
+      </Show>
+      <Show when={tagPage()}>
+        <TagPageBanner pageName={props.page.name} />
       </Show>
       <div class="page-title-row" classList={{ "journal-today": isTodayJournal() }}>
         <div class="page-title-main">
@@ -1270,10 +1281,13 @@ function PageSection(props: { page: FeedPage; seen?: boolean; children?: JSX.Ele
         inGraph={!props.page.guide}
         onEdit={editPageHeader}
       />
-      <Show when={headerProperties().filter(([k]) => !isRenderHiddenPageProp(k, graphMeta()?.block_hidden_properties)).length}>
+      <Show when={tagPage()}>
+        <TagPageProperties pageName={props.page.name} />
+      </Show>
+      <Show when={headerRows().length}>
         <div class="page-properties" onClick={editPageHeader}>
           {/* `alias` is surfaced by AliasGroupHeader. */}
-          <For each={headerProperties().filter(([k]) => !isRenderHiddenPageProp(k, graphMeta()?.block_hidden_properties))}>
+          <For each={headerRows()}>
             {([key, value]) => (
               <div class="prop-row">
                 <span class="prop-key"><Show when={!props.page.guide} fallback={key}><PropertyKey name={key} /></Show></span>{props.page.guide ? " " : ": "}
@@ -1305,7 +1319,7 @@ function PageSection(props: { page: FeedPage; seen?: boolean; children?: JSX.Ele
       </FailureBoundary>
       <MarginContext.Provider value={margin.placement}>
       <div class="page-blocks" ref={outline} classList={{ "margin-active": margin.active() }}>
-        <Show when={preambleContent()}>
+        <Show when={!tagPage() && preambleContent()}>
           {(content) => (
             <div class="ls-block preamble-block" data-page-preamble={props.page.name}>
               <div class="block-main">
@@ -1322,7 +1336,12 @@ function PageSection(props: { page: FeedPage; seen?: boolean; children?: JSX.Ele
             </div>
           )}
         </Show>
-        <PageBody page={props.page} seen={seen} isSingle={props.seen === true} roots={rootsToRender} />
+        {/* A tag page is its TABLE (ADR 0087): the tag's definition above it, its rows in it —
+            never an outline to type blocks into. Records live on their own day (ADR 0091) and the
+            tag's own properties stay editable under the title, so nothing is stranded here. */}
+        <Show when={!tagPage()}>
+          <PageBody page={props.page} seen={seen} isSingle={props.seen === true} roots={rootsToRender} />
+        </Show>
       </div>
       </MarginContext.Provider>
       <margin.Column />
@@ -1378,10 +1397,6 @@ function TrailingBlockTarget(props: { onActivate: () => void }): JSX.Element {
   );
 }
 
-function taggedCount(groups: readonly RefGroup[] | undefined): number {
-  return groups?.reduce((sum, group) => sum + group.blocks.length, 0) ?? 0;
-}
-
 export function TagTableToggle(props: { page: FeedPage }): JSX.Element {
   // A published export has no query engine behind `queryRun` and cannot save the
   // page property this button toggles, so it offers no toggle and asks nothing
@@ -1389,7 +1404,16 @@ export function TagTableToggle(props: { page: FeedPage }): JSX.Element {
   const live = !isPublishedExport();
   const [groups] = createTagTableResource(() => props.page.name, () => live && props.page.kind === "page");
   const enabled = () => tagTableEnabled(props.page.name);
-  const visible = () => live && props.page.kind === "page" && (enabled() || taggedCount(readOr(groups, undefined, "tag table toggle")?.groups) > 0);
+  /** The graph's own answer, read off the tag facet: some block CARRIES this page as a tag. */
+  const tagged = () => taggedByBlocks(readOr(groups, undefined, "tag table toggle")?.groups, props.page.name);
+  // A tag marks itself as a table once, so the table is the default view with no click; this
+  // button's remaining job is to be able to turn it OFF again.
+  createEffect(() => {
+    if (live && props.page.kind === "page") {
+      markTagPageAsTable(props.page.name, tagged(), !props.page.readOnly && !props.page.guide);
+    }
+  });
+  const visible = () => live && props.page.kind === "page" && (enabled() || tagged());
   return (
     <Show when={visible()}>
       <button
@@ -1402,35 +1426,10 @@ export function TagTableToggle(props: { page: FeedPage }): JSX.Element {
   );
 }
 
-export function TagPageTable(props: { pageName: string }): JSX.Element {
-  const [groupsResource, { refetch }] = createTagTableResource(() => props.pageName);
-  // A rejected read (the query lifecycle reports its own failures as `error`, so this
-  // is the unanticipated case) must not throw into render: readOr, and the
-  // failure row because an empty table would claim "no tagged blocks".
-  const answer = () => readOr(groupsResource, undefined, "tag table");
-  const addRow = async () => {
-    const ok = await appendToTodayJournal(`${tagRef(props.pageName)} `);
-    if (!ok) return;
-    const today = pageByName(journalTitle(appNow()));
-    const id = today?.roots[today.roots.length - 1];
-    if (id && docNode(id)) startEditing(id, docNode(id).raw.length);
-  };
-  return (
-    <div class="tag-page-table">
-      <ResourceFailure of={groupsResource} what="the tag table" onRetry={() => void refetch()} />
-      <Show when={!answer()?.error} fallback={<div role="alert">{t("page-ui-tag-table-couldn-t-load", { error: answer()?.error ?? "" })}</div>}>
-        <SheetTable
-          ownerId={`tag-page:${encodeURIComponent(props.pageName)}`}
-          rowSource="query"
-          groups={answer()?.groups ?? []}
-          addRow={addRow}
-          addRowLabel={t("page-ui-add-row", { value1: tagRef(props.pageName) })}
-          schemaPage={props.pageName}
-        />
-      </Show>
-    </div>
-  );
-}
+// The tag page's table (and its visible column editor) live in their own module — Page.tsx is
+// at its size ratchet (scripts/lib/og-enforcement.mjs) — and are re-exported so every existing
+// caller (and the tag-table tests) keeps importing them from here.
+export { TagPageTable };
 
 /** Journal carry controls; named pages render none. Rendering reads the local
  * day and saved preference in O(1). Previous-day selection fetches all content

@@ -172,6 +172,7 @@ const NOT_A_CONFIRM_ROW: Record<string, string> = {
   "peek-page-actions": "peek popup menu button",
   "plugin-detail-actions": "plugin detail: a single Open source button",
   "welcome-recovery-actions": "welcome recovery: a single Retry",
+  "tag-page-column-actions": "the tag page's column toolbar (Add column / Columns): it confirms nothing and offers no cancel choice — the Add/Cancel pair of the add form is <DialogActions>",
 };
 
 describe("action rows go through one primitive (D-20261018-UI1)", () => {

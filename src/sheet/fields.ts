@@ -1,5 +1,5 @@
 import { msg, t } from "../i18n";
-import { formatForBlock, setRaw, setBlockProperty, setSchedule, blockPageReadOnly, withUndoUnit, node as docNode } from "../document";
+import { blockProperty, formatForBlock, setRaw, setBlockProperty, setSchedule, blockPageReadOnly, withUndoUnit, node as docNode } from "../document";
 import { facetsFromDto, facetsOf, inlineText, parseBody, tagIdentityKey, type Facets } from "../render/facets";
 import { isRenderHiddenProp } from "../render/block";
 import { leadingMarker, nextMarker, setMarker } from "../editor/marker";
@@ -9,7 +9,7 @@ import { setPriority } from "../editor/format";
 import { workflow, timetrackingEnabled, logbookWithSecondSupport } from "../ui";
 import type { Inline } from "../render/ast";
 import { rebulletedSourceByteToRawByte, utf8ByteLength, utf8ByteToUtf16Offset } from "../render/spans";
-import { tagRef } from "../tags";
+import { tagNamesInPropertyValue, tagRef } from "../tags";
 import { literalBlockOfLine } from "../editor/literalLines";
 import { parseIsoDateLike } from "./typed";
 import { rehomeRecordToTimestampDay } from "../recordHome";
@@ -153,6 +153,38 @@ function addTagToRaw(raw: string, tag: string): string {
   return `${first}${first ? " " : ""}${tagRef(tag)}${rest}`;
 }
 
+/** Cut `[start,end)` out of a block's raw — an editor's typed trigger, e.g. the `#te` the `#`
+ *  picker consumed (ADR 0095) — and normalize the whitespace the cut left behind with the ONE
+ *  rule {@link writeTagDelta}'s removal uses (never a doubled or trailing space where the trigger
+ *  was). O(raw). */
+export function cutTriggerText(raw: string, start: number, end: number): string {
+  return normalizeFirstLineCut(raw.slice(0, start) + raw.slice(end), start);
+}
+
+/** Take ONE tag off a block of EITHER spelling: the `tags::` item it holds (via
+ *  {@link writeTagPropertyDelta}) if it has one, else the inline `#tag` in its text (via
+ *  {@link writeTagDelta} — the only path that can reach text). A block may carry the same tag in
+ *  both; the property item goes first, then the text is not left holding a tag the caller thinks
+ *  it removed. False when neither spelling holds it (or the write refused). O(items + raw). */
+export function removeTagAnywhere(id: string, tag: string): boolean {
+  const name = bareTagName(tag).toLowerCase();
+  const holds = tagPropertyItems(id).some((item) => propertyItemName(item).toLowerCase() === name);
+  return holds ? writeTagPropertyDelta(id, { remove: tag }) : writeTagDelta(id, { remove: tag });
+}
+
+/** Move ONE tag on a block from `from` to `to`: `from` goes wherever it lives (the `tags::` item
+ *  or the inline `#tag`) and `to` is written as the block's own property (ADR 0095). ONE undo
+ *  unit for the two, so a board card move or a tags-editor swap is one Ctrl+Z (ADR 0027's board
+ *  delta, amended: the target is a property, the source is removed from either spelling). */
+export function moveTagOnBlock(id: string, from: string, to: string): boolean {
+  const n = docNode(id);
+  if (!n) return false;
+  return withUndoUnit("sheet:tag-move", [n.page], () => {
+    if (!removeTagAnywhere(id, from)) return false;
+    return writeTagPropertyDelta(id, { add: to });
+  });
+}
+
 export function fieldIdsForBlocks(ids: readonly string[], opts: { includePage?: boolean } = {}): FieldId[] {
   const out: FieldId[] = [];
   const props: FieldId[] = [];
@@ -173,6 +205,10 @@ export function fieldIdsForBlocks(ids: readonly string[], opts: { includePage?: 
     hasTags ||= f.tags.length > 0;
     for (const [key] of f.properties) {
       if (isRenderHiddenProp(key)) continue;
+      // A `tags::` row IS the block's tag facet (the projection reads it, crates/tine-core
+      // doc.rs), so it belongs to the builtin `tags` column: a `prop:tags` text column would be a
+      // second, worse view of the same row — the tag chips below already edit it (ADR 0087).
+      if (key.trim().toLowerCase() === "tags") continue;
       const field: FieldId = `prop:${key}`;
       if (!propSeen.has(field)) {
         propSeen.add(field);
@@ -353,6 +389,51 @@ export function writeTagDelta(id: string, delta: { add?: string; remove?: string
  *  keys are case-folded on the way in, so `prop:Tags` is the same column. */
 export function isTagsFieldId(field: string): boolean {
   return field === "tags" || field.toLowerCase() === "prop:tags";
+}
+
+/** One `tags::` item's own name, however the item is spelled (`A`, `[[A B]]`, `#A`) —
+ *  `tags.ts` is the ONE reader for the property's spelling, applied to one comma item. O(item). */
+function propertyItemName(item: string): string {
+  return tagNamesInPropertyValue(item)[0] ?? "";
+}
+
+/** The block's `tags::` items AS WRITTEN, so a write-back keeps every other item's own
+ *  spelling (a `[[A B]]` must never come back as two tags). O(value). */
+function tagPropertyItems(id: string): string[] {
+  return (blockProperty(id, "tags") ?? "").split(",").map((each) => each.trim()).filter(Boolean);
+}
+
+/** A tag NAME from a caller's spelling: `#A` → `A`, `#[[A B]]`/`[[A B]]` → `A B`, `A` → `A`.
+ *  Spaces survive (a bracketed name is one name), so the writer's comparison is the reader's. */
+function bareTagName(tag: string): string {
+  const trimmed = tag.trim().replace(/^#+/, "");
+  return trimmed.startsWith("[[") && trimmed.endsWith("]]") ? trimmed.slice(2, -2).trim() : trimmed;
+}
+
+/** The `tags::` spelling of {@link writeTagDelta}: the same add/remove delta, written as the
+ *  block's OWN PROPERTY instead of into its text (ADR 0095 — nothing places `#tag` in a
+ *  sentence). Sibling of that function on purpose: one delta shape, two spellings, and a caller
+ *  (the tags editor, the sheet's tag cell, a board move, the `#` picker) chooses which.
+ *
+ *  The property keeps every other item as it was written (`[[A B]]` stays bracketed); the tag
+ *  name is compared with the property's own reader, so both spellings name the same tag. Returns
+ *  false when there is no block, the page is read-only, or the delta names nothing — true
+ *  otherwise, including a no-op (adding a tag the block already carries). O(items). */
+export function writeTagPropertyDelta(id: string, delta: { add?: string; remove?: string }): boolean {
+  const n = docNode(id);
+  if (!n) return false;
+  if (blockPageReadOnly(id)) return false;
+  const add = delta.add === undefined ? null : bareTagName(delta.add);
+  const remove = delta.remove === undefined ? null : bareTagName(delta.remove);
+  if (!add && !remove) return false;
+  const items = tagPropertyItems(id);
+  const key = (item: string) => propertyItemName(item).toLowerCase();
+  let next = items;
+  if (remove) next = next.filter((item) => key(item) !== remove.toLowerCase());
+  if (add && !next.some((item) => key(item) === add.toLowerCase())) next = [...next, tagRef(add).slice(1)];
+  if (next.length === items.length && next.every((item, at) => item === items[at])) return true;
+  setBlockProperty(id, "tags", next.join(", ") || null);
+  return true;
 }
 
 /** A state-cell label click: OG's two-state toggle, never the keyboard cycle. */

@@ -5,7 +5,7 @@ import { resetStore, undo } from "../document";
 import { type FeedPage, type Node } from "../document/model";
 import { doc, setDoc } from "../document/model";
 import { setWorkflow } from "../ui";
-import { cycleField, fieldIdsForBlocks, fieldLabel, groupKeysForBlock, isFieldId, readField, writeField, writeTagDelta } from "./fields";
+import { cycleField, cutTriggerText, fieldIdsForBlocks, fieldLabel, groupKeysForBlock, isFieldId, moveTagOnBlock, readField, removeTagAnywhere, writeField, writeTagDelta, writeTagPropertyDelta } from "./fields";
 
 beforeAll(async () => {
   await initParser();
@@ -277,6 +277,69 @@ describe("writeTagDelta", () => {
     loadOne("Read #[[tag]]");
     expect(writeTagDelta("a", { remove: "tag" })).toBe(true);
     expect(doc.byId.a.raw).toBe("Read");
+  });
+});
+
+describe("writeTagPropertyDelta / removeTagAnywhere / moveTagOnBlock (ADR 0095)", () => {
+  function loadOne(raw: string, opts: Partial<Pick<FeedPage, "format" | "readOnly">> = {}) {
+    setDoc({
+      byId: { a: node("a", raw) },
+      pages: [page(["a"], opts)],
+      feed: ["Sheet"],
+      loaded: true,
+    });
+  }
+
+  it("adds a tag as the block's own `tags::` property, never as `#tag` in the text", () => {
+    loadOne("Read");
+    expect(writeTagPropertyDelta("a", { add: "alpha" })).toBe(true);
+    expect(doc.byId.a.raw).toBe("Read\ntags:: alpha");
+    // A multi-word name takes the property's bracketed spelling, which its reader reads back.
+    expect(writeTagPropertyDelta("a", { add: "multi word" })).toBe(true);
+    expect(doc.byId.a.raw).toBe("Read\ntags:: alpha, [[multi word]]");
+    // Adding one the block has is a no-op that still reports success.
+    expect(writeTagPropertyDelta("a", { add: "ALPHA" })).toBe(true);
+    expect(doc.byId.a.raw).toBe("Read\ntags:: alpha, [[multi word]]");
+  });
+
+  it("removes only the item asked for, keeping every other item's own spelling", () => {
+    loadOne("Read\ntags:: alpha, [[multi word]]");
+    expect(writeTagPropertyDelta("a", { remove: "multi word" })).toBe(true);
+    expect(doc.byId.a.raw).toBe("Read\ntags:: alpha");
+    expect(writeTagPropertyDelta("a", { remove: "alpha" })).toBe(true);
+    expect(doc.byId.a.raw).toBe("Read");
+  });
+
+  it("refuses a read-only page, a missing block, and an empty delta", () => {
+    loadOne("Read", { readOnly: true });
+    expect(writeTagPropertyDelta("a", { add: "alpha" })).toBe(false);
+    expect(doc.byId.a.raw).toBe("Read");
+    loadOne("Read");
+    expect(writeTagPropertyDelta("missing", { add: "alpha" })).toBe(false);
+    expect(writeTagPropertyDelta("a", {})).toBe(false);
+  });
+
+  it("removes a tag of EITHER spelling, and moves one between columns in one undo step", () => {
+    loadOne("Read\ntags:: alpha");
+    expect(removeTagAnywhere("a", "alpha")).toBe(true);
+    expect(doc.byId.a.raw).toBe("Read");
+    // The inline spelling is reached when the property does not hold it.
+    loadOne("Read #alpha");
+    expect(removeTagAnywhere("a", "alpha")).toBe(true);
+    expect(doc.byId.a.raw).toBe("Read");
+    expect(removeTagAnywhere("a", "absent")).toBe(false);
+    // A move: the source leaves the text, the target is the property, and ONE undo takes back both.
+    loadOne("Read #alpha");
+    expect(moveTagOnBlock("a", "alpha", "beta")).toBe(true);
+    expect(doc.byId.a.raw).toBe("Read\ntags:: beta");
+    undo();
+    expect(doc.byId.a.raw).toBe("Read #alpha");
+  });
+
+  it("cutTriggerText drops a typed trigger and normalizes the whitespace it leaves", () => {
+    expect(cutTriggerText("Plan #te", 5, 8)).toBe("Plan");
+    expect(cutTriggerText("Plan #te and more", 5, 8)).toBe("Plan and more");
+    expect(cutTriggerText("Plan", 4, 4)).toBe("Plan");
   });
 });
 

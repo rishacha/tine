@@ -60,6 +60,21 @@ page-ui-table = ⊞ 表格
 page-ui-tag-table-couldn-t-load = 无法加载标签表格：{ $error }
 
 page-ui-add-row = 添加 { $value1 } 行
+tag-page-badge = 标签页
+
+tag-page-banner-hint = 所有带有 { $tag } 的块都会成为下方表格中的一行；本页自身的颜色和属性就在标题下方。
+
+tag-page-properties-title = 标签属性
+
+tag-page-properties-plain = 页面属性
+
+tag-page-color-label = 颜色
+
+tag-page-color-none = 无颜色
+
+tag-page-properties-cancel = 取消
+
+
 
 page-ui-move-this-day-s-unfinished-tasks-to-today = 将当天的未完成任务移到今天
 

@@ -74,6 +74,14 @@ sheet-type-list = 列表
 
 sheet-type-ref = 引用
 
+sheet-type-builtin = 内置
+
+sheet-type-marker = 标记
+
+sheet-type-priority = 优先级
+
+sheet-type-page = 页面
+
 sheet-sheet-table-this-order-cannot-be-saved-while-a-computed-column-is = 显示计算列时，无法保存此顺序。
 
 sheet-sheet-table-some-direct-rows-are-not-loaded-no-fields-were-renamed = 部分直接子行未加载，未重命名任何字段。
@@ -186,3 +194,30 @@ property-editor-could-not-save = 无法保存该属性
 property-view-table = 表格
 property-view-grid = 网格
 property-view-board = 看板
+
+# A tag page IS a database (ADR 0087) …
+tag-page-columns-add = 添加列
+
+tag-page-columns-choices = 选项，以逗号分隔
+tag-page-columns-default = 初始值
+tag-page-columns-declare = 为这个标签添加 { $field }
+tag-page-columns-name = 列名称
+tag-page-columns-type = 类型
+tag-page-columns-confirm = 添加
+tag-page-columns-cancel = 取消
+tag-page-columns-list = 列
+tag-page-columns-remove = 删除此列
+tag-page-columns-declared = 已声明架构
+tag-page-columns-undeclared = 尚无架构
+tag-page-columns-empty = 尚未声明任何列——添加一列来描述此标签的块。
+tag-page-columns-readonly = 此页面为只读，无法在此更改其列。
+# $count (number): the rows the tag table shows.
+tag-page-columns-rows = { NUMBER($count, useGrouping: 0) } { $count ->
+        [one] 行
+       *[other] 行
+    }
+# $count (number): the columns the tag page declares.
+tag-page-columns-count = { NUMBER($count, useGrouping: 0) } { $count ->
+        [one] 列
+       *[other] 列
+    }

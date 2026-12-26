@@ -1,6 +1,13 @@
 # 0087. A tag is a page *used as a tag*: the tag page owns its colour and its schema
 
-- **Status:** Proposed (personal fork; not aimed upstream)
+- **Status:** Proposed (personal fork; not aimed upstream) — **amended in part by
+  [0093](0093-a-tag-gives-its-record-its-fields.md)**: a field whose tag page declares a
+  STARTING value (`tine.defaults::`) is written when the tag is added, and taken back when
+  the tag goes. Everything else here stands — the union, first-tag-owns-a-key, and
+  *offered* for every field with no starting value. **And in part by
+  [0094](0094-a-panel-tag-is-a-property.md)**: the panel's tags editor writes the block's
+  `tags::` property, not the block's text, and the tag universe also counts the pages that
+  declare themselves tags.
 - **Date:** 2026-12-15
 - **Relates to:** [0004](0004-operate-on-the-logseq-format-og-parity.md) (OG
   format/parity), [0026](0026-sheets-field-schema.md) (the `tine.fields::`
@@ -72,6 +79,18 @@ ADR adds a *reader* and a *presentation*, no write path.
 - A tag's colour appears only when its page is loaded: a tag whose page has no
   file renders in the default `--tag-color`, exactly as before. No invented
   colours, no false accusations.
+- **The panel's tags editor is the inline editor's equal, not a smaller one** (report: it
+  was not). The same suggestion source; a name the graph does not use yet gets the inline
+  dropdown's own **Create `#name`** row; **Enter and Tab** take the highlighted row (Tab is
+  an acceptance, never a silent close); **Escape** and **a press outside** leave
+  (`dismissOnOutsidePointer`, GH #472's one owner — and `<body>`/`<html>` is never treated as
+  the opener, or every press would count as inside and it could never close); and an accepted
+  tag is written to the **block's `tags::` property**, never to panel state and never as
+  `#tag` in the person's text (amended by [0094](0094-a-panel-tag-is-a-property.md): the panel's
+  rows are all properties, and typing `#tag` inside the text stays the inline dropdown's path).
+  The trigger that opens it is rendered on the block's line in BOTH branches, so the properties
+  of the block you are typing in are reachable while you type — the inline dropdown's parity is
+  the whole point.
 - **A colour is not a class.** `color::` on the tag page never changes membership:
   a block is in a tag's table because it carries the tag, never because of a
   colour.
