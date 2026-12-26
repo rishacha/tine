@@ -16,6 +16,7 @@ calendar-more-items = { " " }还有 { NUMBER($count, useGrouping: 0) } 项
 calendar-source-failed = 一个日历来源无法返回结果：{ $message }
 calendar-sources-label = 日历来源
 calendar-source-task = 任务
+calendar-source-dated = 有日期
 calendar-conflicts = { NUMBER($count, useGrouping: 0) } 处冲突
 calendar-write-refused = 无法在此处修改该笔记，因此没有移动任何内容。
 calendar-settings-open = 日历设置

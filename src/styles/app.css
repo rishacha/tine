@@ -5178,26 +5178,6 @@ body.file-drop-active::after {
   border-bottom: none;
 }
 
-.date-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 0.82em;
-  padding: 0 7px;
-  margin-left: 6px;
-  border-radius: 10px;
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.date-chip:hover {
-  background: var(--bg-secondary);
-  filter: brightness(0.97);
-}
-.date-chip.deadline {
-  color: var(--marker-todo);
-}
 .chip-cal {
   width: 0.95em;
   height: 0.95em;

@@ -435,6 +435,17 @@ within a column; merged cells are still v2+.
   tint come from `tine.calendar.*` properties on a page marked `tine.calendar:: true`
   (plain text in your notes, not app state), and per-source chips hide a source for the
   session without editing the config.
+- **Timezones** are declared next to the clock, never instead of it (ADR 0092). A
+  graph-level zone (`tine.calendar.tz::` on the calendar config page) becomes the whole
+  app's frame of reference — journal membership, a new block's `at::` stamp, the day grid
+  and hour lines — and a single record may name its own with `tz::` / `end-tz::` beside
+  its `at::`/`end::` text. A zoned bar prints what the record says and how long it really
+  lasts (`09:30 CET → 12:45 EST · 9h15m`), while the grid still places it at the hour the
+  app's frame sees, and its **day follows the instant, not the text** — so a record
+  written in Sydney can appear a day earlier without a byte of your notes being rewritten.
+  An unresolvable zone is refused and the record is read exactly as written; an unzoned
+  record behaves exactly as before.
+
 - An **agenda** of *open* scheduled/deadline items (DONE and CANCELED hidden, like
   OG) in a configurable look-back/-ahead window; journal **templates**; a calendar
   with content markers whose **first day of week** follows your `config.edn

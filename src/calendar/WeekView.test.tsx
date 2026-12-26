@@ -21,7 +21,7 @@ const day = (iso: string) => dayKeyOfIso(iso)!;
 // 2026-12-14 is a Monday, so this is the week Dec 14 – 20.
 const WEEK: DayKey[] = weekDays(day("2026-12-16"), 1);
 
-function event(id: string, title: string, iso: string, extra: { tag?: string | null; time?: string | null; endTime?: string | null; end?: string; deadline?: string; deadlineTime?: string | null } = {}): CalendarEvent {
+function event(id: string, title: string, iso: string, extra: { tag?: string | null; color?: string | null; time?: string | null; endTime?: string | null; end?: string; deadline?: string; deadlineTime?: string | null; zone?: string | null; zoneLabel?: string | null; endZone?: string | null; endZoneLabel?: string | null; localTime?: string | null; localEndTime?: string | null; durationMinutes?: number | null } = {}): CalendarEvent {
   const start = day(iso);
   const end = extra.end ? day(extra.end) : start;
   return {
@@ -29,6 +29,7 @@ function event(id: string, title: string, iso: string, extra: { tag?: string | n
     title,
     source: "tasks",
     tag: extra.tag ?? null,
+    color: extra.color ?? null,
     marker: null,
     start,
     end,
@@ -39,6 +40,13 @@ function event(id: string, title: string, iso: string, extra: { tag?: string | n
     endField: (extra.end ? "end" : null) as CalendarSpanField | null,
     deadline: extra.deadline ? day(extra.deadline) : null,
     deadlineTime: extra.deadlineTime ?? null,
+    zone: extra.zone ?? null,
+    zoneLabel: extra.zoneLabel ?? null,
+    endZone: extra.endZone ?? null,
+    endZoneLabel: extra.endZoneLabel ?? null,
+    localTime: extra.localTime ?? null,
+    localEndTime: extra.localEndTime ?? null,
+    durationMinutes: extra.durationMinutes ?? null,
     row: { id, page: "Journal" } as FormulaEvalRow,
   };
 }
@@ -284,6 +292,37 @@ it("puts a due day with no clock time in the Notes band, ungrabable", () => {
   expect(chip.classList.contains("calendar-item-grabbable")).toBe(false);
   // The due day's mark is in the band, never on its hour line.
   expect(column(root, "2026-12-18").querySelector("[data-calendar-item='t']")).toBeNull();
+  dispose();
+});
+
+it("prints a zoned record's own clocks and its real length, not the app's reading of them (§6.9)", () => {
+  const { root, dispose } = mount([
+    event("f", "BER → JFK", "2026-12-14", {
+      time: "09:30",
+      endTime: "18:45",
+      end: "2026-12-14",
+      zone: "Europe/Berlin",
+      zoneLabel: "CET",
+      endZone: "America/New_York",
+      endZoneLabel: "EST",
+      localEndTime: "12:45",
+      durationMinutes: 555,
+    }),
+  ]);
+  const bar = column(root, "2026-12-14").querySelector("[data-calendar-item='f']") as HTMLElement;
+  const zone = bar.querySelector(".calendar-item-zone") as HTMLElement;
+  expect(zone.textContent).toBe("09:30 CET → 12:45 EST · 9h15m");
+  expect(zone.getAttribute("data-calendar-zone")).toBe("Europe/Berlin");
+  expect(zone.getAttribute("data-calendar-duration")).toBe("555");
+  // The hour the app's own frame placed the bar at is on the tooltip, so the two never blur.
+  expect(zone.getAttribute("title")).toBe("BER → JFK (09:30–18:45)");
+  dispose();
+});
+
+it("says nothing extra on an unzoned record: its time is the app's own clock", () => {
+  const { root, dispose } = mount([event("p", "Standup", "2026-12-14", { time: "09:30", endTime: "09:45" })]);
+  const bar = column(root, "2026-12-14").querySelector("[data-calendar-item='p']") as HTMLElement;
+  expect(bar.querySelector(".calendar-item-zone")).toBeNull();
   dispose();
 });
 

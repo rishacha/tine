@@ -6,6 +6,7 @@ import { readLatestOr, readOr } from "../resourceRead";
 import { referenceKey, referenceRevision } from "../referenceKeys";
 import { sheetSourceRows } from "../sheet/sheetRows";
 import { markerChangeKeys } from "../tineKeys";
+import { setGraphZone } from "../journal";
 import type { RefGroup } from "../types";
 import { calendarEvents, mergeCalendarEvents, type CalendarEvent, type CalendarSource } from "./collector";
 import {
@@ -50,6 +51,11 @@ export function createGraphCalendar(): GraphCalendar {
   const configResource = createResource(configKey, () => readCalendarConfig());
   const settings = () => readLatestOr(configResource[0], undefined, "calendar");
   const config = () => settings()?.config ?? DEFAULT_CALENDAR_CONFIG;
+  // The graph's declared zone is the app's CLOCK, not a calendar view option: applying it here
+  // — the one place the config is read — puts journal membership, a new block's `at::` stamp,
+  // the grid's hour lines and every relative query on the same zone at once (src/journal.ts).
+  // Null (or an unresolvable name) leaves the device's own zone in charge.
+  createEffect(() => setGraphZone(config().timezone));
 
   // Sources (§6.3): what the graph declares, or the built-in set. A chip hides a source for
   // this session only — the plan's "per-source toggle chips ... without editing the config"

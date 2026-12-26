@@ -2,6 +2,7 @@ import { createEffect, createSignal, untrack } from "solid-js";
 import { format_journal_date, parse_journal_format_json } from "./render/wasm/lsdoc_wasm.js";
 import { onAppReturn } from "./windowRealm";
 import { parseIsoDateLike } from "./sheet/typed";
+import { validZone, zoneOffsetMinutes } from "./appZone";
 
 /** Journal dates and title formatting. `journalTitle` and `parseJournalTitle`
  * read the graph's active display format set by `setJournalTitleFormat`;
@@ -27,6 +28,10 @@ let titleFormat = DEFAULT_TITLE_FORMAT;
  * (`src/appClock.guard.test.ts`). O(1), no I/O. */
 type BackendClock = { offset_minutes: number; unix_ms: number };
 let zoneSkewMs = 0;
+/** The skew the backend's clock sample asks for, kept apart from the live skew: a graph
+ *  that DECLARES a zone replaces the device's offset, and a later sample must not undo
+ *  that (setBackendClock re-applies the declared zone on top). */
+let backendSkewMs = 0;
 
 /** Stale zone rules move an offset by an hour or two (a DST rule, a zone
  *  re-basing); a wider disagreement is likelier a backend that failed to detect
@@ -43,7 +48,8 @@ function skewFor(clock: BackendClock): number {
 {
   const injected = (globalThis as { __TINE_LOCAL_CLOCK__?: BackendClock }).__TINE_LOCAL_CLOCK__;
   if (injected && Number.isFinite(injected.offset_minutes) && Number.isFinite(injected.unix_ms)) {
-    zoneSkewMs = skewFor(injected);
+    backendSkewMs = skewFor(injected);
+    zoneSkewMs = backendSkewMs;
   }
 }
 
@@ -51,13 +57,58 @@ export function appNow(): Date {
   return new Date(Date.now() + zoneSkewMs);
 }
 
+/** The graph's declared zone (the calendar settings attachment's `tine.calendar.tz::`), or
+ *  null for "whatever zone the device is in". Held here, beside the clock it corrects,
+ *  because ONE clock decides which day it is for the whole app: the skew below is how a
+ *  declared zone changes journal membership, a new block's `at::` stamp, the calendar's day
+ *  grid and every relative query at once. */
+let graphZone: string | null = null;
+
+/** The zone this app is reading its clock in, or null for the device's own. */
+export function appZone(): string | null {
+  return graphZone;
+}
+
+/** How far the app's wall-clock frame is from the device's, in milliseconds (positive when
+ *  the app's frame is ahead). An instant is read in the app's frame by shifting it by this and
+ *  taking the local components — what `appNow()` does to `Date.now()` — and a wall clock the
+ *  app's grid shows is turned back into an instant by subtracting it. O(1). */
+export function appClockSkewMs(): number {
+  return zoneSkewMs;
+}
+
+/** Declare the graph's zone (or null to follow the device). The zone's offset for NOW
+ *  replaces the device's — no cap, unlike the backend sample's skew: a zone the user
+ *  chose may legitimately be half a world away. An unknown zone is refused, leaving the
+ *  device's own authority in place (honest degradation). Re-derives the reactive day
+ *  key, so a journal feed already on screen follows the new zone. O(1), no I/O. */
+export function setGraphZone(zone: string | null): void {
+  const next = zone?.trim() || null;
+  if (next === graphZone) return;
+  if (next !== null && !validZone(next)) return;
+  graphZone = next;
+  zoneSkewMs = next === null ? backendSkewMs : skewForZone(next);
+  resyncDay();
+}
+
+/** The skew a declared zone needs: its offset at this instant minus the device's own. */
+function skewForZone(zone: string): number {
+  const offset = zoneOffsetMinutes(zone);
+  if (offset === null) return backendSkewMs;
+  const deviceOffset = -new Date().getTimezoneOffset();
+  return (offset - deviceOffset) * 60_000;
+}
+
 /** Adopt a fresh backend clock sample and re-derive the reactive day key. The
  *  sample is the one periodic clock read (every ten minutes, below), so it also
  *  bounds how late the day key can lag a resume from sleep or a time-zone
- *  change that no focus or visibility event announced. O(1). */
+ *  change that no focus or visibility event announced. A graph's DECLARED zone
+ *  wins over the sample: the device's zone rules are the default authority, and
+ *  the graph's own setting is the deliberate override. O(1). */
 export function setBackendClock(clock: BackendClock): void {
   if (!Number.isFinite(clock.offset_minutes) || !Number.isFinite(clock.unix_ms)) return;
-  zoneSkewMs = skewFor(clock);
+  backendSkewMs = skewFor(clock);
+  zoneSkewMs = graphZone === null ? backendSkewMs : skewForZone(graphZone);
   resyncDay();
 }
 

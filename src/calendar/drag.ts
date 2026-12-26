@@ -1,7 +1,7 @@
 import { blockWritable, readSchedule, setBlockProperty, setSchedule, withUndoUnit } from "../document";
 import type { CalendarDateField, CalendarEvent, CalendarSpanField } from "./collector";
 import { localDateFromDayKey } from "../journal";
-import { addDays, daysBetween, localIsoOf, minutesOfDay, minutesToTimeText, MONTH_ROWS, MINUTES_PER_DAY, WEEK_DAYS, type DayKey } from "./dates";
+import { addDays, appFrameTimeInZone, daysBetween, localIsoOf, minutesOfDay, minutesToTimeText, MONTH_ROWS, MINUTES_PER_DAY, WEEK_DAYS, type DayKey, type DayTime } from "./dates";
 
 /** Where a gesture dropped: the day, and the minute of that day it landed on. `minutes`
  *  is null in the ALL-DAY band — a slot that names no time (§6.4's cross-band drags). */
@@ -171,8 +171,25 @@ function writeField(id: string, field: CalendarDateField | CalendarSpanField, da
 export function writeTimeEdit(event: CalendarEvent, plan: DragPlan): boolean {
   if (!blockWritable(event.id)) return false;
   return withUndoUnit("calendar-gesture", [event.row.page], () => {
-    writeField(event.id, event.field, plan.day, plan.time);
-    if (event.endField) writeField(event.id, event.endField, plan.endDay, plan.endTime);
+    const start = inRecordZone(event, event.field, plan.day, plan.time);
+    writeField(event.id, event.field, start.day, start.time);
+    if (event.endField) {
+      const end = inRecordZone(event, event.endField, plan.endDay, plan.endTime);
+      writeField(event.id, event.endField, end.day, end.time);
+    }
     return true;
   });
+}
+
+/** The day and time to WRITE for one field, in the clock that field is written in (dates.ts
+ *  `appFrameTimeInZone`). A gesture lands on an hour the app's grid shows, and a zoned record is
+ *  a reading of another clock, so the value is converted back before it is stored: a bar dragged
+ *  to 06:00 in the app's zone on a record that happens in New York is written as the New York
+ *  time that instant really is — and reads back onto the same line (§6.4: the gesture changes the
+ *  record, never the reading of it). An unzoned record — the overwhelming majority — is written
+ *  exactly as before, and a zone the platform cannot resolve falls back to the app's own
+ *  spelling rather than writing a guess. */
+function inRecordZone(event: CalendarEvent, field: CalendarDateField | CalendarSpanField, day: DayKey, time: string | null): DayTime {
+  const zone = field === "end" || field === "to" ? event.endZone : event.zone;
+  return appFrameTimeInZone(day, time, zone) ?? { day, time };
 }

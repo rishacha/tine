@@ -20,7 +20,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const srcDir = path.dirname(fileURLToPath(import.meta.url));
-const EXEMPT = new Set(["journal.ts", "mock.ts", "publishedBackend.ts"]);
+// `appZone.ts` belongs to the clock machinery itself: a zone's offset is an answer about the
+// TRUE instant (`new Date()`), not about the app's wall clock — asking `appNow()` for it would
+// be circular, since appNow() is what the zone corrects. Same class as journal.ts (which does
+// the backend-vs-device skew) and the two backends that have no native clock to defer to.
+const EXEMPT = new Set(["journal.ts", "appZone.ts", "mock.ts", "publishedBackend.ts"]);
 
 function productFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

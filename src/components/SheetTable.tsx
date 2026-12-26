@@ -47,7 +47,6 @@ import {
   type FieldValue,
 } from "../sheet/fields";
 import { fieldTypeLabel, parseFields, serializeFields, sheetConfig, type FieldSpec, type FieldType } from "../sheet/config";
-import { parseIsoDateLike } from "../sheet/typed";
 import { planSheetFieldRename } from "../sheet/renameField";
 import { formulaFieldId, formulaNameFromField, formulasOf, mergeFormulas } from "../sheet/formulaFields";
 import {
@@ -1391,9 +1390,6 @@ function FieldCell(props: {
     writeFieldVisibly(target, props.field, formatBlockRefValue(id));
   };
 
-  const isTimeField = () => props.field.startsWith("prop:")
-    && (props.fieldType === "date" || props.fieldType === "datetime"
-      || (props.fieldType === undefined && parseIsoDateLike(value()?.raw ?? value()?.text ?? "") !== null));
   const runControlAction = (e: MouseEvent) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey) return;
     const checkboxControl = props.field.startsWith("prop:") && props.fieldType === "checkbox";
@@ -1534,17 +1530,8 @@ function FieldCell(props: {
               resolveRef={props.resolveRef}
               onControlClick={runControlAction}
             />
-            {/* A date/datetime PROPERTY's chip is a LINK to its day (`SheetFieldValue`), so the
-                cell keeps its typed editor beside it: the same pencil the panel uses. That is
-                what lets a date be both followed and edited without guessing (ADR 0088). */}
-            <Show when={isTimeField()}>
-              <button
-                type="button"
-                class="sheet-cell-edit-time"
-                aria-label={t("property-editor-value")}
-                onClick={runControlAction}
-              >✎</button>
-            </Show>
+            {/* The date/datetime chip carries its own pencil (SheetFieldValue's shared
+                DateChip), so this cell keeps no separate editor: one badge everywhere. */}
           </Show>
         }
       >

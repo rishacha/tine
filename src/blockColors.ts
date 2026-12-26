@@ -26,3 +26,12 @@ export function blockBackgroundColor(properties: readonly [string, string][]): s
   const v = properties.find(([k]) => k === "background-color")?.[1];
   return v ? BLOCK_COLOR_TINT[v] ?? v : undefined;
 }
+
+/** The SOLID accent for a block's `background-color::` — the swatch for a built-in name,
+ *  else the raw CSS colour. Used where a soft tint would be too faint (the calendar chip's
+ *  border, the same `--tine-tag-color` slot a tag fills), so one block's chosen colour reads
+ *  the same in the outline and on the calendar. */
+export function blockAccentColor(properties: readonly [string, string][]): string | undefined {
+  const v = properties.find(([k]) => k === "background-color")?.[1];
+  return v ? BLOCK_COLOR_SWATCH[v] ?? v : undefined;
+}

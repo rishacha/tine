@@ -11,6 +11,7 @@ import { resetStore, type FeedPage } from "../document";
 import { loadSingle } from "../document/workingSet";
 import { journalTitle, localCalendarDate, localDayKey } from "../journal";
 import { DEFAULT_CALENDAR_CONFIG } from "./config";
+import { journalRevealBlock, setJournalRevealBlock } from "./journalView";
 import type { CalendarEvent } from "./collector";
 import { JournalDayCalendar } from "./JournalDayCalendar";
 
@@ -42,23 +43,30 @@ afterEach(() => {
   resetStore();
   document.body.innerHTML = "";
   state.events = [];
+  setJournalRevealBlock(null);
 });
 
 const day = localDayKey(localCalendarDate(2026, 11, 15)!);
 state.config = DEFAULT_CALENDAR_CONFIG;
 const event = (id: string, start: number, time: string | null = null): CalendarEvent => ({
-  id, row: {} as CalendarEvent["row"], title: id, source: "s", tag: null, marker: null,
+  id, row: {} as CalendarEvent["row"], title: id, source: "s", tag: null, color: null, marker: null,
   start, end: start, field: "at", endField: null, time, endTime: null, allDay: time === null, deadline: null, deadlineTime: null,
+  zone: null, zoneLabel: null, endZone: null, endZoneLabel: null, localTime: null, localEndTime: null, durationMinutes: null,
 });
 const onGridOf = (root: ParentNode, id: string) => root.querySelector(`[data-calendar-column] [data-calendar-item='${id}']`);
 
 const dayName = () => journalTitle(localCalendarDate(2026, 11, 15)!);
 
-function loadDay(blocks: { id: string; raw: string; properties?: [string, string][] }[]): FeedPage {
+function loadDay(blocks: { id: string; raw: string; properties?: [string, string][]; scheduled?: string; deadline?: string }[]): FeedPage {
   const name = dayName();
   loadSingle({
     name, kind: "journal", title: name, format: "md", pre_block: null,
-    blocks: blocks.map((b) => ({ id: b.id, raw: b.raw, collapsed: false, children: [], ...(b.properties ? { properties: b.properties } : {}) })),
+    blocks: blocks.map((b) => ({
+      id: b.id, raw: b.raw, collapsed: false, children: [],
+      ...(b.properties ? { properties: b.properties } : {}),
+      ...(b.scheduled ? { scheduled: b.scheduled } : {}),
+      ...(b.deadline ? { deadline: b.deadline } : {}),
+    })),
   });
   return { name, kind: "journal", title: name, roots: blocks.map((b) => b.id), format: "md", readOnly: false, guide: false, preBlock: null } as FeedPage;
 }
@@ -92,6 +100,18 @@ it("puts a timed block on the hour line and an undated note in the Notes band", 
   // The day's blocks also render as a REAL editable outline below the grid (ADR 0091).
   const list = root.querySelector("[data-journal-day-list]")!;
   expect(list.querySelector(".outline-list, .ls-block, [data-block-id]")).not.toBeNull();
+  dispose();
+});
+
+it("puts a page's OWN SCHEDULED block on the hour line — a schedule IS a time (ADR 0091)", () => {
+  // The block carries `SCHEDULED:` (OG's spelling) and the DTO seeds the facet, exactly as a
+  // real page load ships it. It must be a timed bar, not an untimed Notes chip.
+  const page = loadDay([{ id: "s", raw: "Do the thing\nSCHEDULED: <2026-12-15 Mon 09:30>", scheduled: "2026-12-15 Mon 09:30" }]);
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => <JournalDayCalendar page={page} roots={() => page.roots} />, root);
+  expect(onGridOf(root, "s")).not.toBeNull();
+  expect(root.querySelector("[data-calendar-band-day]")!.textContent).not.toContain("Do the thing");
   dispose();
 });
 
@@ -156,6 +176,22 @@ it("opens a projected chip, whose block lives on another page (ADR 0091)", () =>
   openQueryResult.mockClear();
   chip.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   expect(openQueryResult).toHaveBeenCalledTimes(1);
+  dispose();
+});
+
+it("reveals the block a SCHEDULED/DEADLINE jump aimed at, then forgets it (ADR 0091)", async () => {
+  // The chip's Cmd/Ctrl-click set this before navigating; the Day face scrolls to the chip and
+  // flashes it once, then clears the request so a later visit never re-flashes.
+  const page = loadDay([]);
+  state.events = [event("train", day, "07:40")];
+  setJournalRevealBlock("train");
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => <JournalDayCalendar page={page} roots={() => page.roots} />, root);
+  await vi.waitFor(() => {
+    expect(root.querySelector("[data-calendar-item='train']")?.classList.contains("calendar-item-flash")).toBe(true);
+  });
+  expect(journalRevealBlock()).toBeNull();
   dispose();
 });
 

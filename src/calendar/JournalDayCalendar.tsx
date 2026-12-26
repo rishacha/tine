@@ -1,4 +1,4 @@
-import { Show, createMemo, type JSX } from "solid-js";
+import { Show, createEffect, createMemo, onCleanup, type JSX } from "solid-js";
 import { activeLocale, rawText, t } from "../i18n";
 import { openPage } from "../router";
 import { pushToast } from "../toasts";
@@ -13,6 +13,8 @@ import { createGraphCalendar } from "./graphEvents";
 import { CALENDAR_HOUR_PX, dayPageTitle, todayKey, type DayKey } from "./dates";
 import { commitTimeEdit } from "./gesture";
 import { createSlotBlock } from "./create";
+import { journalRevealBlock, setJournalRevealBlock } from "./journalView";
+import { requestFrame } from "../windowRealm";
 import { WeekView } from "./WeekView";
 import type { DragPlan, Slot } from "./drag";
 import "./calendar.css";
@@ -56,6 +58,36 @@ export function JournalDayCalendar(props: { page: FeedPage; roots: () => readonl
   });
   const config = DEFAULT_CALENDAR_CONFIG;
 
+  // Reveal the block a SCHEDULED/DEADLINE chip jumped here for (ADR 0091): scroll its chip into
+  // view and flash it once, so the jump lands ON the block rather than somewhere in the day.
+  // The graph pipeline and the page's own blocks settle asynchronously, so retry a bounded
+  // number of frames and then give up — never a stale flash on a later visit.
+  let container: HTMLDivElement | undefined;
+  createEffect(() => {
+    const id = journalRevealBlock();
+    if (!id) return;
+    let cancelled = false;
+    let tries = 0;
+    let cancel: (() => void) | null = null;
+    const tick = () => {
+      if (cancelled) return;
+      const chip = container
+        ? [...container.querySelectorAll<HTMLElement>("[data-calendar-item]")].find((el) => el.dataset.calendarItem === id)
+        : undefined;
+      if (chip) {
+        chip.scrollIntoView({ block: "center", behavior: "smooth" });
+        chip.classList.add("calendar-item-flash");
+        window.setTimeout(() => chip.classList.remove("calendar-item-flash"), 1400);
+        setJournalRevealBlock(null);
+        return;
+      }
+      if (tries++ < 120) cancel = requestFrame(container, tick);
+      else setJournalRevealBlock(null);
+    };
+    cancel = requestFrame(container, tick);
+    onCleanup(() => { cancelled = true; cancel?.(); });
+  });
+
   const writePlan = (event: CalendarEvent, plan: DragPlan) => {
     // The same guarded time write the calendar panel uses (§6.4): the store's own answer
     // redraws the grid, so the ghost is never shown as truth.
@@ -80,7 +112,7 @@ export function JournalDayCalendar(props: { page: FeedPage; roots: () => readonl
   };
 
   return (
-    <div class="journal-day-calendar" data-journal-day-calendar>
+    <div class="journal-day-calendar" data-journal-day-calendar ref={container}>
       {/* A source that could not answer is SHOWN, never hidden (the pipeline's own rule). */}
       <Show when={calendar.failed()}>
         {(message) => <p class="calendar-failure">{t("calendar-source-failed", { message: message() })}</p>}

@@ -85,9 +85,9 @@ it("R8-1: Table typed-date popup guards the immediate day-click write", async ()
   setDoc("byId", "same", "raw", "Selected\ndue:: 2026-10-14");
   groups[0].blocks[0].raw = doc.byId.same.raw;
   const root = mount(() => <><SheetTable ownerId="query" rowSource="query" groups={groups} queryDisplay={{ view: { columns: ["due"] }, apply: () => {} }} /><DatePicker /></>);
-  // ADR 0089: a date/datetime PROPERTY's chip is a LINK to its day, so the picker lives
-  // on the pencil the cell keeps beside it (the same control the block panel uses).
-  (cell(root, "prop:due").querySelector(".sheet-cell-edit-time") as HTMLButtonElement).click();
+  // ADR 0088/0091: a date/datetime PROPERTY's chip is the SAME badge a block carries — the
+  // day is a link, and the pencil in that badge opens the shared picker.
+  (cell(root, "prop:due").querySelector(".date-chip-edit") as HTMLButtonElement).click();
   beginResultsChange()();
   (root.querySelector('[data-day="20"]') as HTMLButtonElement).click();
   expect(blockProperty("same", "due")).toBe("2026-10-14");

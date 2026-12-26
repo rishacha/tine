@@ -6,6 +6,7 @@ import { render } from "solid-js/web";
 import { initParser } from "../render/parse";
 import { resetStore } from "../document";
 import { setDoc } from "../document/model";
+import { BLOCK_COLOR_SWATCH } from "../blockColors";
 import type { FormulaEvalRow } from "../sheet/formulaEval";
 import { MonthView } from "./MonthView";
 import type { DragPlan, Slot } from "./drag";
@@ -21,12 +22,13 @@ afterEach(() => {
 const day = (iso: string) => dayKeyOfIso(iso)!;
 const DEC = { year: 2026, month: 11 };
 
-function event(id: string, title: string, iso: string, extra: { tag?: string | null; end?: string; deadline?: string; deadlineTime?: string | null; time?: string | null } = {}): CalendarEvent {
+function event(id: string, title: string, iso: string, extra: { tag?: string | null; color?: string | null; end?: string; deadline?: string; deadlineTime?: string | null; time?: string | null } = {}): CalendarEvent {
   return {
     id,
     title,
     source: "tasks",
     tag: extra.tag ?? null,
+    color: extra.color ?? null,
     marker: null,
     start: day(iso),
     end: day(extra.end ?? iso),
@@ -37,6 +39,13 @@ function event(id: string, title: string, iso: string, extra: { tag?: string | n
     endField: (extra.end ? "end" : null) as CalendarSpanField | null,
     deadline: extra.deadline ? day(extra.deadline) : null,
     deadlineTime: extra.deadlineTime ?? null,
+    zone: null,
+    zoneLabel: null,
+    endZone: null,
+    endZoneLabel: null,
+    localTime: null,
+    localEndTime: null,
+    durationMinutes: null,
     row: { id, page: "Journal" } as FormulaEvalRow,
   };
 }
@@ -141,13 +150,28 @@ it("colours a chip from its tag page, the same source the inline tag reads (ADR 
     feed: ["Workout"],
     loaded: true,
   });
-  const { root, dispose } = mount([event("w1", "Deadlift day", "2026-12-14", { tag: "Workout" })]);
+  const { root, dispose } = mount([event("w1", "Hello #Workout", "2026-12-14", { tag: "Workout" })]);
   const chip = cellOf(root, "2026-12-14").querySelector("[data-calendar-item]") as HTMLElement;
   expect(chip.getAttribute("style") ?? "").toContain("--tine-tag-color");
-  dispose();
-
+  // The tag is drawn as its BADGE, in the tag's own colour — never as the raw `#test` the block
+  // spells in its text, which is taken out of the chip's words.
+  expect(chip.querySelector(".calendar-item-title")?.textContent).toBe("Hello");
+  const badge = chip.querySelector("[data-calendar-tag]") as HTMLElement;
+  expect(badge.textContent).toBe("#Workout");
+  expect(badge.style.getPropertyValue("--tine-tag-color")).toBe(BLOCK_COLOR_SWATCH.red);
   dispose();
 });
+
+it("lets a block's own background-colour outrank its tag on the chip (the colour you pick)", () => {
+  const { root, dispose } = mount([event("c1", "Gym", "2026-12-14", { tag: "Workout", color: "#a6e3b4" })]);
+  const chip = cellOf(root, "2026-12-14").querySelector("[data-calendar-item]") as HTMLElement;
+  expect(chip.getAttribute("style") ?? "").toContain("--tine-tag-color: #a6e3b4");
+  // …and the TAG's badge keeps the tag's own colour rather than the block's: the colour you pick
+  // for a block never repaints the tag that put it on the calendar.
+  expect((chip.querySelector("[data-calendar-tag]") as HTMLElement).style.getPropertyValue("--tine-tag-color")).toBe("");
+  dispose();
+});
+
 
 // The month face is live too (§6.4): a chip drags across cells, a span's edge resizes by
 // days, and an empty cell click offers quick-create. Geometry is stubbed the way a laid-out

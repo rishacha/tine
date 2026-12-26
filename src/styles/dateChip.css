@@ -1,0 +1,56 @@
+/* The scheduled/deadline DATE CHIP on a block (and the reference/board/sheet copies that reuse
+   the `.date-chip` class). On a block the date text is a LINK to its day (ADR 0091) and the
+   pencil beside it opens the date editor — the same split the sheet keeps
+   (SheetTable.tsx `.sheet-cell-edit-time`). Split out of app.css, which is an oversized file
+   the size ratchet forbids growing (scripts/lib/og-enforcement.mjs, SIZE_LIMIT 1500). */
+
+.date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.82em;
+  padding: 0 7px;
+  margin-left: 6px;
+  border-radius: 10px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.date-chip:hover {
+  background: var(--bg-secondary);
+  filter: brightness(0.97);
+}
+.date-chip.deadline {
+  color: var(--marker-todo);
+}
+.date-chip-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.date-chip-edit {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 2px;
+  margin-left: 1px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.date-chip-edit:hover {
+  border-color: var(--border-color);
+  color: var(--text-primary);
+  opacity: 1;
+}

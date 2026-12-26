@@ -267,6 +267,7 @@ export interface MessageArgs {
   "calendar-settings-tint": {};
   "calendar-settings-view": {};
   "calendar-settings-weekends": {};
+  "calendar-source-dated": {};
   "calendar-source-failed": { "message": string | number };
   "calendar-source-task": {};
   "calendar-sources-label": {};
@@ -2521,9 +2522,11 @@ export interface MessageArgs {
   "render-this-block-couldn-t-be-parsed-and-is-shown-as-raw-text": {};
   "render-trash-image": {};
   "rendered-deadline-click-to-change": {};
+  "rendered-deadline-open-day": {};
   "rendered-mark-done": {};
   "rendered-mark-undone": {};
   "rendered-scheduled-click-to-change": {};
+  "rendered-scheduled-open-day": {};
   "resource-failure-load": { "what": string | number };
   "resource-failure-retry": {};
   "right-sidebar-close": {};

@@ -94,7 +94,7 @@ describe("date picker draft commits (GH #30 / #485)", () => {
     const root = document.createElement("div"); document.body.append(root);
     mounted = render(() => <><Block id="task" /><DatePicker /></>, root);
     await vi.waitFor(() => expect(root.querySelector(`.date-chip.${label.toLowerCase()}`)).not.toBeNull());
-    root.querySelector<HTMLElement>(`.date-chip.${label.toLowerCase()}`)!.click();
+    root.querySelector<HTMLElement>(`.date-chip.${label.toLowerCase()} .date-chip-edit`)!.click();
     addTime(); outside();
     expect(readSchedule("task", label.toLowerCase() as "scheduled" | "deadline")).toMatchObject({ y: 2026, m: 9, d: 12, time: "10:00", repeater: "+1w" });
   });

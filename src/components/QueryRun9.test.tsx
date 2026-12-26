@@ -34,7 +34,7 @@ it('List query planning popup refuses replacement after the live result unmounts
   const blocks = [hit(doc.byId.same.raw)]; adoptResults(blocks, captureResultsTicket());
   const root = mount(() => <><LiveRefGroup page="Source" kind="page" path="pages/Source.md" blocks={blocks} surface="query" eager /><DatePicker /></>);
   await vi.waitFor(() => expect(root.querySelector('.date-chip.scheduled')).not.toBeNull());
-  (root.querySelector('.date-chip.scheduled') as HTMLElement).click();
+  (root.querySelector('.date-chip.scheduled .date-chip-edit') as HTMLElement).click();
   expect(datePicker()).not.toBeNull();
   (root.querySelector('[data-day="20"]') as HTMLButtonElement).click();
   const finish = beginResultsChange();

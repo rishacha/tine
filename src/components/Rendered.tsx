@@ -24,9 +24,11 @@ import { isQueryMacroName } from "../editor/queryMacro";
 import { beginEditGesture, renderedClickOffset } from "./blockGestures";
 import { HIDE_ALL, splitProps } from "../editor/properties";
 import { CalGlyph, ClockBadge, toggleBlockMarkerLabel, toggleBlockCheckbox } from "./blockParts";
+import { DateChip } from "./DateChip";
 import { OccurrenceHostContext } from "../refOccurrence";
 import type { Span } from "../render/ast";
 import { BlockRenderBoundary } from "./BlockRenderBoundary";
+import { openJournalDayForDate } from "../calendar/journalView";
 
 // The rendered (non-editing) body of one block: header facets, body, chips and
 // properties. Extracted from Block.tsx (og-F) with no behaviour change.
@@ -248,28 +250,44 @@ function RenderedContent(props: {
         {(info) => <ClockBadge info={info()} />}
       </Show>
       <Show when={facets().scheduled}>
-        <span
-          class="date-chip scheduled"
-          title={t("rendered-scheduled-click-to-change")}
-          onClick={(e) => {
-            e.stopPropagation();
-            openDatePicker(props.id, "scheduled", e.clientX, e.clientY, resultTarget(props.id));
-          }}
+        <DateChip
+          tone="scheduled"
+          editTitle={t("rendered-scheduled-click-to-change")}
+          onEdit={(e) => openDatePicker(props.id, "scheduled", e.clientX, e.clientY, resultTarget(props.id))}
         >
-          <CalGlyph /> {facets().scheduled}
-        </span>
+          {/* The date itself OPENS its day (ADR 0091): the same link-to-day a record's date has
+              everywhere else. An unparseable value keeps the old behaviour and opens the picker. */}
+          <button
+            type="button"
+            class="date-chip-open"
+            title={t("rendered-scheduled-open-day")}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!openJournalDayForDate(facets().scheduled!, props.id)) openDatePicker(props.id, "scheduled", e.clientX, e.clientY, resultTarget(props.id));
+            }}
+          >
+            <CalGlyph /> {facets().scheduled}
+          </button>
+        </DateChip>
       </Show>
       <Show when={facets().deadline}>
-        <span
-          class="date-chip deadline"
-          title={t("rendered-deadline-click-to-change")}
-          onClick={(e) => {
-            e.stopPropagation();
-            openDatePicker(props.id, "deadline", e.clientX, e.clientY, resultTarget(props.id));
-          }}
+        <DateChip
+          tone="deadline"
+          editTitle={t("rendered-deadline-click-to-change")}
+          onEdit={(e) => openDatePicker(props.id, "deadline", e.clientX, e.clientY, resultTarget(props.id))}
         >
-          <CalGlyph /> {facets().deadline}
-        </span>
+          <button
+            type="button"
+            class="date-chip-open"
+            title={t("rendered-deadline-open-day")}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!openJournalDayForDate(facets().deadline!, props.id)) openDatePicker(props.id, "deadline", e.clientX, e.clientY, resultTarget(props.id));
+            }}
+          >
+            <CalGlyph /> {facets().deadline}
+          </button>
+        </DateChip>
       </Show>
       <PropertyRows
         entries={displayProps()}

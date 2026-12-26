@@ -1251,6 +1251,22 @@ mod tests {
         parse_og(source, JournalDate::from_ordinal(20260904)).0
     }
 
+    /// The calendar's default `dated` source (src/calendar/collector.ts): every planning and
+    /// fact-date field the collector files by, ORed, so a marker-less `SCHEDULED:`/`DEADLINE:`
+    /// block (or a record filing itself by `at::`/`start::`/`date::`) is found even though a
+    /// bare `(task)` would miss it. A parse error here would make the calendar report a failed
+    /// source instead of drawing the day.
+    #[test]
+    fn the_calendar_dated_source_parses_as_one_or_of_five_presence_tests() {
+        let query =
+            parse("(or (scheduled) (deadline) (property at) (property start) (property date))");
+        assert!(query.diagnostics.is_empty(), "{:?}", query.diagnostics);
+        match query.filter {
+            Filter::Or { items } => assert_eq!(items.len(), 5),
+            other => panic!("expected one Or of five, got {other:?}"),
+        }
+    }
+
     #[test]
     fn authored_same_kind_boolean_groups_are_exact_parse_state() {
         let and_query = parse("(and (and [[beta]] [[alpha]]) (and [[gamma]] [[delta]]))");

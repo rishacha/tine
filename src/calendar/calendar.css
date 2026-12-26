@@ -117,6 +117,7 @@
   min-width: 0;
 }
 
+/* The chip carries the block's own words: the marker, then the title, and nothing else. */
 .calendar-item {
   display: block;
   width: 100%;
@@ -139,6 +140,44 @@
 
 .calendar-item:hover {
   background: color-mix(in srgb, var(--tine-tag-color, var(--bg-tertiary)) 30%, transparent);
+}
+
+/* The item's TAG as a BADGE (ADR 0087): the tag's own colour as the text, on the chip's plain
+   surface — white in the light theme — the same reading as the calendar's source chips. So a
+   block that spells `#test` in its text reads "Hello" + the #test badge, never the raw text.
+   The badge is part of the chip's words, not a second target: the whole chip opens the block
+   (§6.4) and a drag across the badge still drags the chip. */
+.calendar-item-tag {
+  border-radius: 3px;
+  padding: 0 3px;
+  margin-left: 3px;
+  background: var(--bg-primary);
+  color: var(--tine-tag-color, var(--tag-color));
+}
+
+/* A ZONED record's clocks on the chip (`09:30 CET → 12:45 EST · 9h15m`): muted, so the record's
+   own words stay the chip's voice, and never wrapped — a month cell truncates it rather than
+   growing the cell. The hour the app's own frame placed the bar at is on its tooltip. */
+.calendar-item-zone {
+  margin-left: 4px;
+  color: var(--text-muted);
+  font-size: 0.9em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A chip a SCHEDULED/DEADLINE click jumped to (ADR 0091): flash it once so the jump lands ON
+   the block. Reuses the app's jump-highlight vocabulary (app.css .block-flash). */
+.calendar-item-flash {
+  animation: calendar-item-flash 1.4s ease-out;
+}
+@keyframes calendar-item-flash {
+  0% { box-shadow: 0 0 0 2px var(--link-color, var(--accent)); }
+  100% { box-shadow: 0 0 0 2px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calendar-item-flash { animation: none; box-shadow: 0 0 0 2px var(--link-color, var(--accent)); }
 }
 
 /* A multi-day item says so, so a span is distinguishable from a single day (phase 3.5). */
@@ -333,6 +372,17 @@
   font: inherit;
   font-size: 10px;
   padding: 0 5px;
+}
+
+/* A source that IS a tag (`tag:Event`) is drawn in that tag's colour (ADR 0087): the tags in
+   the calendar read in the colours they have everywhere else. The chip keeps the calendar's own
+   plain surface — white in the light theme — and lets the TAG be the text colour, so the tag is
+   read as itself rather than as a wash of its colour. It sits BEFORE `.calendar-source-off`, so
+   a switched-off source still reads muted while keeping its surface and colour. */
+.calendar-source-tag {
+  background: var(--bg-primary);
+  border-color: color-mix(in srgb, var(--tine-tag-color, var(--tag-color)) 45%, var(--border-color));
+  color: var(--tine-tag-color, var(--tag-color));
 }
 
 .calendar-source-off {

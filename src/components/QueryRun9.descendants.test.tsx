@@ -31,8 +31,8 @@ async function fixture(nested = false, kind: 'page' | 'journal' = 'page') {
 }
 function mount(view: () => import('solid-js').JSX.Element) { const root = document.createElement('div'); document.body.append(root); dispose = render(view, root); return root; }
 async function open(root: HTMLElement, id: string, which: string) {
-  await vi.waitFor(() => expect(root.querySelector(`[data-block-id="${id}"] .date-chip.${which}`)).not.toBeNull());
-  (root.querySelector(`[data-block-id="${id}"] .date-chip.${which}`) as HTMLElement).click();
+  await vi.waitFor(() => expect(root.querySelector(`[data-block-id="${id}"] .date-chip.${which} .date-chip-edit`)).not.toBeNull());
+  (root.querySelector(`[data-block-id="${id}"] .date-chip.${which} .date-chip-edit`) as HTMLElement).click();
   expect(datePicker()?.blockId).toBe(id);
   expect(datePicker()?.which).toBe(which);
   (root.querySelector('[data-day="20"]') as HTMLButtonElement).click();

@@ -30,7 +30,7 @@ async function openAncestor(which: string) {
   expect(crumb).not.toBeNull();
   crumb!.click();
   await Promise.resolve();
-  const chip = root.querySelector<HTMLElement>(`[data-block-id="ancestor"] .date-chip.${which}`);
+  const chip = root.querySelector<HTMLElement>(`[data-block-id="ancestor"] .date-chip.${which} .date-chip-edit`);
   expect(chip).not.toBeNull();
   chip!.click();
   expect(datePicker()?.blockId).toBe('ancestor');

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { rawText } from "../i18n";
-import { bandEvents, calendarEvents, deadlineFlags, eventsByDay, mergeCalendarEvents, pageDayEvents, timedLanes, appearsOn, dueOnly, type CalendarSource } from "./collector";
-import { dayKeyOfIso } from "./dates";
+import { setGraphZone } from "../journal";
+import { bandEvents, calendarEvents, deadlineFlags, eventsByDay, mergeCalendarEvents, pageDayEvents, timedLanes, appearsOn, dueOnly, DEFAULT_CALENDAR_SOURCES, TAG_SOURCE_PREFIX, sourceTagName, titleWithoutTag, type CalendarSource } from "./collector";
+import { dayKeyOfIso, minutesOfDay } from "./dates";
 import type { FormulaEvalRow } from "../sheet/formulaEval";
 
 const SOURCE: CalendarSource = { id: "tasks", label: rawText("Task"), query: "(task)" };
@@ -40,16 +41,24 @@ describe("calendar collector (phase 3.3–3.5)", () => {
     expect(events[0].start).toBe(day("2026-12-14"));
   });
 
-  it("follows the plan's date order (§6.3): scheduled, deadline, at, start, date", () => {
-    const everything = row("b3", "Everything", {
-      properties: [["at", "2026-12-01"], ["start", "2026-11-30"], ["date", "2026-11-29"]],
-      scheduled: "2026-12-02 Wed",
-      deadline: "2026-12-03 Thu",
+  it("files a block by its CREATION (fact-time at/start/date); SCHEDULED/DEADLINE are its deadline", () => {
+    // A block created on its journal page at 14:30 and scheduled (due) on the 16th: the
+    // creation day+time is where it sits, the scheduled day is its DEADLINE — not its day.
+    const created = row("b3", "Physio", { properties: [["at", "2026-12-14 14:30"]], scheduled: "2026-12-16 Wed" });
+    const [made] = calendarEvents([created], SOURCE);
+    expect(made).toMatchObject({ start: day("2026-12-14"), time: "14:30", allDay: false, deadline: day("2026-12-16") });
+
+    // A block with only a plan time still lands on it, and that day IS its deadline.
+    expect(calendarEvents([row("b4", "Scheduled only", { scheduled: "2026-12-16 Wed" })], SOURCE)[0])
+      .toMatchObject({ start: day("2026-12-16"), deadline: day("2026-12-16") });
+
+    // Fact-time order: at → start → date (the creation wins over the plan times).
+    const everything = row("b5", "Everything", {
+      properties: [["at", "2026-12-14"], ["start", "2026-12-13"], ["date", "2026-12-12"]],
+      scheduled: "2026-12-16 Wed",
+      deadline: "2026-12-17 Thu",
     });
-    expect(calendarEvents([everything], SOURCE)[0].start).toBe(day("2026-12-02"));
-    expect(calendarEvents([row("b4", "Deadline next", { properties: [["at", "2026-12-01"]], deadline: "2026-12-03 Thu" })], SOURCE)[0].start)
-      .toBe(day("2026-12-03"));
-    expect(calendarEvents([row("b5", "At only", { properties: [["at", "2026-12-01"]] })], SOURCE)[0].start).toBe(day("2026-12-01"));
+    expect(calendarEvents([everything], SOURCE)[0]).toMatchObject({ start: day("2026-12-14"), deadline: day("2026-12-17") });
     expect(calendarEvents([row("b6", "Span", { properties: [["start", "2026-11-30"], ["end", "2026-12-02"]] })], SOURCE)[0])
       .toMatchObject({ start: day("2026-11-30"), end: day("2026-12-02") });
     expect(calendarEvents([row("b7", "Plain date", { properties: [["date", "2027-03-02"]] })], SOURCE)[0])
@@ -87,6 +96,60 @@ describe("calendar collector (phase 3.3–3.5)", () => {
   it("carries the tag that colours the chip and the marker that badges it", () => {
     const events = calendarEvents([row("b9", "Deadlift day", { properties: [["at", "2026-12-14"]], tags: ["Workout"], marker: "DOING" })], SOURCE);
     expect(events[0]).toMatchObject({ tag: "Workout", marker: "DOING" });
+  });
+
+  it("carries a block's OWN background-colour so the chip can take the colour you picked", () => {
+    // The swatch, not the soft tint: the chip border reads it directly (blockColors.ts).
+    const coloured = calendarEvents([row("c1", "Gym", { properties: [["at", "2026-12-14"], ["background-color", "green"]] })], SOURCE);
+    expect(coloured[0].color).toBe("#a6e3b4");
+    // A block the user never coloured reports none, so the chip falls back to its tag.
+    const plain = calendarEvents([row("c2", "Errand", { properties: [["at", "2026-12-14"]] })], SOURCE);
+    expect(plain[0].color).toBeNull();
+    // The same colour rides a page's undated note (its home-day band chip), never dropped.
+    const today = day("2026-12-15");
+    const note = pageDayEvents([row("c3", "Later", { properties: [["background-color", "red"]] })], today, SOURCE);
+    expect(note[0]).toMatchObject({ id: "c3", allDay: true, color: "#f5a3a3" });
+  });
+
+  it("ships a `dated` default source so a marker-less scheduled/deadline block still reaches the calendar", () => {
+    // A bare `(task)` matches only a block with a TODO/DOING marker, so without this source a
+    // block carrying just `SCHEDULED:`/`DEADLINE:` (or a record filing itself by `at::`) reached
+    // no source at all. The source names the five date fields the collector files by.
+    const dated = DEFAULT_CALENDAR_SOURCES.find((source) => source.id === "dated");
+    expect(dated?.query).toBe("(or (scheduled) (deadline) (property at) (property start) (property date))");
+    const scheduled = calendarEvents([row("s1", "Physio", { scheduled: "2026-12-14 Mon 14:30" })], dated!);
+    expect(scheduled[0]).toMatchObject({ start: day("2026-12-14"), time: "14:30", allDay: false });
+    const due = calendarEvents([row("s2", "File taxes", { deadline: "2026-12-14 Mon" })], dated!);
+    expect(due[0]).toMatchObject({ start: day("2026-12-14"), allDay: true });
+    const expense = calendarEvents([row("s3", "Groceries", { properties: [["at", "2026-12-14 18:00"]] })], dated!);
+    expect(expense[0]).toMatchObject({ start: day("2026-12-14"), time: "18:00", allDay: false });
+  });
+
+  it("reads the TAG out of a tag source's id — the colour and the chip name one spelling", () => {
+    // A tag source's id and the tag it names are one fact: `TAG_SOURCE_PREFIX` is what
+    // `parseCalendarSources` writes and what the defaults use, so a chip can be coloured from
+    // the very tag it toggles (ADR 0087).
+    expect(sourceTagName({ id: `${TAG_SOURCE_PREFIX}Event`, label: rawText("#Event"), query: "(tag \"Event\")" })).toBe("Event");
+    expect(sourceTagName(DEFAULT_CALENDAR_SOURCES.find((source) => source.id === `${TAG_SOURCE_PREFIX}Workout`)!)).toBe("Workout");
+    // A task state and a property are sources too, but they name no tag: there is nothing to
+    // colour them by, and inventing a colour would be a second colour source.
+    expect(sourceTagName(SOURCE)).toBeNull();
+    expect(sourceTagName({ id: "property:at", label: rawText("at::"), query: "(property at)" })).toBeNull();
+    expect(sourceTagName({ id: "dated", label: rawText("Dated"), query: "" })).toBeNull();
+  });
+
+  it("takes the tag's own text out of a chip's words, so the tag is drawn once as its badge", () => {
+    // The tag may be spelled `#Name` or `#[[Name]]`, in any case; the removal leaves the block's
+    // own words, tidied (the badge is what shows the tag now).
+    expect(titleWithoutTag("Hello #test", "test")).toBe("Hello");
+    expect(titleWithoutTag("Hello #Test", "test")).toBe("Hello");
+    expect(titleWithoutTag("#test Hello", "test")).toBe("Hello");
+    expect(titleWithoutTag("Hello #[[My Tag]] there", "My Tag")).toBe("Hello there");
+    expect(titleWithoutTag("#test", "test")).toBe("");
+    expect(titleWithoutTag("Deadlift day", "Workout")).toBe("Deadlift day");
+    // A longer word that merely BEGINS with the tag is the block's own text, and stays.
+    expect(titleWithoutTag("Hello #testing", "test")).toBe("Hello #testing");
+    expect(titleWithoutTag("Hello", null)).toBe("Hello");
   });
 
   it("orders a day's chips by start, then title, then id — never by map order", () => {
@@ -166,6 +229,17 @@ describe("calendar collector (phase 3.3–3.5)", () => {
     expect(timedLanes(events, today).map((lane) => lane.event.id)).toEqual(["b2"]);
   });
 
+  it("keeps a page's own CREATED block a TIME block on its creation day, its SCHEDULED the deadline", () => {
+    // Created on this day at 09:00 and scheduled (due) on the 27th: on the creation day it is
+    // a timed bar at 09:00 — NOT a chip in the All-day band — and the 27th is its deadline.
+    const today = day("2026-12-25");
+    const rows = [row("b1", "Do the thing", { properties: [["at", "2026-12-25 09:00"]], scheduled: "2026-12-27 Sun" })];
+    const events = pageDayEvents(rows, today, SOURCE);
+    expect(events[0]).toMatchObject({ id: "b1", start: today, end: today, time: "09:00", allDay: false, deadline: day("2026-12-27") });
+    expect(timedLanes(events, today).map((lane) => lane.event.id)).toEqual(["b1"]);
+    expect(bandEvents(events, today)).toEqual([]);
+  });
+
   it("keeps a span that covers the page's day a span, and homes one that misses it", () => {
     const today = day("2026-12-15");
     const covering = pageDayEvents([row("span", "Berlin", { properties: [["start", "2026-12-14"], ["end", "2026-12-16"]] })], today, SOURCE);
@@ -220,3 +294,79 @@ describe("calendar collector (phase 3.3–3.5)", () => {
     expect(appearsOn(event, day("2026-12-27"))).toBe(false);
   });
 });
+
+describe("calendar collector: a record's own clock (phase 3.9)", () => {
+  // The app's frame here is Berlin, so a value written in another zone has a KNOWN reading —
+  // and a value written in Berlin itself must come through untouched.
+  beforeEach(() => setGraphZone("Europe/Berlin"));
+  afterEach(() => setGraphZone(null));
+
+  it("reads a zoned record in the clock it was written in, and keeps the local truth for the chip", () => {
+    // 09:30 in New York (EST, UTC-5) is 14:30Z, which is 15:30 in the app's own (Berlin) frame.
+    // The record goes on saying 09:30 — that is what a reader at the record's place sees.
+    const events = calendarEvents([row("z1", "Call Ada", { properties: [["at", "2026-12-25 09:30"], ["tz", "America/New_York"]] })], SOURCE);
+    expect(events[0]).toMatchObject({
+      start: day("2026-12-25"),
+      end: day("2026-12-25"),
+      time: "15:30",
+      zone: "America/New_York",
+      localTime: "09:30",
+      durationMinutes: null,
+    });
+    expect(events[0].zoneLabel).toMatch(/^(EST|GMT-5)$/);
+    // A zone that IS the app's own frame needs no conversion at all: the record is untouched.
+    const same = calendarEvents([row("z2", "Standup", { properties: [["at", "2026-12-25 09:30"], ["tz", "Europe/Berlin"]] })], SOURCE);
+    expect(same[0]).toMatchObject({ time: "09:30", zone: "Europe/Berlin", localTime: null });
+  });
+
+  it("a flight is two clocks: the grid places it in the app's zone, the record prints its real length", () => {
+    // Berlin 09:30 → New York 12:45 is 08:30Z → 17:45Z: 9h15m in the air, landing 18:45 in the
+    // app's own frame. The clock difference (3h15m) is NOT the flight time, and the chip says both.
+    const events = calendarEvents(
+      [
+        row("f1", "BER → JFK", {
+          properties: [["at", "2026-12-25 09:30"], ["tz", "Europe/Berlin"], ["end", "2026-12-25 12:45"], ["end-tz", "America/New_York"]],
+        }),
+      ],
+      SOURCE,
+    );
+    expect(events[0]).toMatchObject({
+      start: day("2026-12-25"),
+      end: day("2026-12-25"),
+      time: "09:30",
+      endTime: "18:45",
+      zone: "Europe/Berlin",
+      endZone: "America/New_York",
+      localTime: null,
+      localEndTime: "12:45",
+      durationMinutes: 555,
+    });
+    expect(events[0].endZoneLabel).toMatch(/^(EST|GMT-5)$/);
+    // The bar's own length in the app's frame agrees with the real length — one reading, not two.
+    expect(minutesOfDay(events[0].endTime)! - minutesOfDay(events[0].time)!).toBe(events[0].durationMinutes);
+  });
+
+  it("carries a record whose day moves when the app's own clock reads it onto the day it happens", () => {
+    // Sydney 08:00 on the 25th is 21:00Z on the 24th, which is 22:00 on the 24th in Berlin:
+    // the block is recorded on the 25th and PLACED on the 24th, because the day follows the
+    // instant rather than the text. The record still says the 25th — nothing was rewritten.
+    const events = calendarEvents([row("z5", "Early call", { properties: [["at", "2026-12-25 08:00"], ["tz", "Australia/Sydney"]] })], SOURCE);
+    expect(events[0]).toMatchObject({ start: day("2026-12-24"), time: "22:00", localTime: "08:00", zone: "Australia/Sydney" });
+  });
+
+  it("a zone the platform cannot resolve is not a zone: the record is read exactly as written", () => {
+    const events = calendarEvents([row("z3", "Typo", { properties: [["at", "2026-12-25 09:30"], ["tz", "Mars/Olympus"]] })], SOURCE);
+    expect(events[0]).toMatchObject({ time: "09:30", zone: null, zoneLabel: null, endZone: null, localTime: null, durationMinutes: null });
+  });
+
+  it("leaves an end unzoned when only the start declares a zone (and the reverse)", () => {
+    // A zone on the start value alone cannot describe the end: the end is read in the SAME
+    // clock (the record's own), which is what `end-tz` defaults to.
+    const events = calendarEvents(
+      [row("z4", "Meeting", { properties: [["at", "2026-12-25 09:30"], ["tz", "America/New_York"], ["end", "2026-12-25 10:30"]] })],
+      SOURCE,
+    );
+    expect(events[0]).toMatchObject({ time: "15:30", endTime: "16:30", endZone: "America/New_York", localEndTime: "10:30", durationMinutes: 60 });
+  });
+});
+

@@ -1,4 +1,5 @@
-import { appNow, journalTitle, localCalendarDate, localDateFromDayKey, localDayKey } from "../journal";
+import { appNow, journalTitle, localCalendarDate, localDateFromDayKey, localDayKey, appClockSkewMs } from "../journal";
+import { instantOfWallInZone, validZone, zoneWallClock } from "../appZone";
 import { parseIsoDateLike } from "../sheet/typed";
 
 /** A local calendar day in the app's OWN frame: the `yyyymmdd` key `journal.ts` owns
@@ -137,6 +138,16 @@ export interface DayTime {
  *  every timed item into an all-day one. The time may follow the date directly or after
  *  OG's weekday token, so the tokens are scanned rather than the string sliced. */
 export function dayTimeOfIso(value: string | null | undefined): DayTime | null {
+  const wall = wallClockOfIso(value);
+  return wall === null ? null : { day: wall.day, time: wall.time };
+}
+
+/** The wall clock a date value SPELLS, unresolved: the day as written plus its optional
+ *  `HH:MM`, in the same accepted spellings as {@link dayTimeOfIso} (which resolves it into
+ *  the app's own frame). Kept apart so a value written in ANOTHER zone can be resolved through
+ *  that zone instead of through the device's — a record's clock is the clock where it happens.
+ *  Null when the value names no day at all. */
+function wallClockOfIso(value: string | null | undefined): DayTime | null {
   if (!value) return null;
   const text = value.trim().replace(/^</, "").replace(/>$/, "").trim();
   const tokens = text.split(/\s+/);
@@ -151,6 +162,65 @@ export function dayTimeOfIso(value: string | null | undefined): DayTime | null {
     }
   }
   return { day, time };
+}
+
+/** The true instant a date value names when it is read in `zone` — the conversion a zoned
+ *  record needs and nothing else can supply. Null when the value names no time (a bare date
+ *  carries no instant: a day in another zone is ambiguous, and the app never guesses), or when
+ *  the zone is one this platform cannot resolve. O(1). */
+export function instantOfRecorded(value: string | null | undefined, zone: string | null | undefined): number | null {
+  const wall = wallClockOfIso(value);
+  if (!wall || !zone || !validZone(zone)) return null;
+  const minutes = minutesOfDay(wall.time);
+  if (minutes === null) return null;
+  const date = localDateFromDayKey(wall.day);
+  return instantOfWallInZone(date.getFullYear(), date.getMonth(), date.getDate(), Math.floor(minutes / 60), minutes % 60, zone);
+}
+
+/** Read a value written in `zone` as the day and time the APP's own frame shows — the one frame
+ *  the calendar draws, so a record made in another zone lands on the grid where it really
+ *  happens. The recorded text is never rewritten: this is a reading, and the value a reader at
+ *  the record's own place sees stays the truth the chip prints. An unzoned value, a bare date,
+ *  an unresolvable zone or a value naming no day all pass through exactly as written — the
+ *  app never converts what the record did not claim. O(1). */
+export function dayTimeInAppFrame(value: string | null | undefined, zone: string | null | undefined): DayTime | null {
+  const written = dayTimeOfIso(value);
+  if (!written || written.time === null || !zone || !validZone(zone)) return written;
+  const instant = instantOfRecorded(value, zone);
+  if (instant === null) return written;
+  // The app's frame is the device's shifted by the clock's skew (journal.ts appNow), so the
+  // instant is read the same way appNow() reads one.
+  const shifted = new Date(instant + appClockSkewMs());
+  return { day: localDayKey(shifted), time: minutesToTimeText(shifted.getHours() * 60 + shifted.getMinutes()) };
+}
+
+/** The reverse of {@link dayTimeInAppFrame}: a day and time the app's grid shows, written back
+ *  in `zone` — what a gesture must put into a zoned record, so a bar dropped on 06:00 in the
+ *  app's zone is stored as the clock time that instant really is where the record happens and
+ *  reads back onto the same line. Null for an unresolvable zone or a value that names no time,
+ *  and the caller then keeps the app's own spelling rather than writing a guess. O(1). */
+export function appFrameTimeInZone(day: DayKey, time: string | null, zone: string | null | undefined): DayTime | null {
+  if (!zone || !validZone(zone)) return null;
+  const minutes = minutesOfDay(time);
+  if (minutes === null) return null;
+  const date = localDateFromDayKey(day);
+  const instant = new Date(date.getFullYear(), date.getMonth(), date.getDate(), Math.floor(minutes / 60), minutes % 60).getTime() - appClockSkewMs();
+  const wall = zoneWallClock(instant, zone);
+  if (wall === null) return null;
+  const local = localCalendarDate(wall.y, wall.m, wall.d);
+  if (local === null) return null;
+  return { day: localDayKey(local), time: minutesToTimeText(wall.hh * 60 + wall.mm) };
+}
+
+/** The length of an interval in minutes, spelled the way the calendar's own gutter spells
+ *  times (`09:00`): `9h15m`, `45m`, `2h`. A calendar reads numbers, so the units are not
+ *  translated — the same reason `hourLabel` is not. O(1). */
+export function durationText(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes));
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  if (hours === 0) return `${rest}m`;
+  return rest === 0 ? `${hours}h` : `${hours}h${rest}m`;
 }
 
 /** `"HH:MM"` as minutes from midnight, or null when it is not a time. */

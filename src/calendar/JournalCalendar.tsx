@@ -1,5 +1,5 @@
 import { For, Match, Show, Suspense, Switch, createMemo, createSignal, type JSX } from "solid-js";
-import { activeLocale, render, t } from "../i18n";
+import { activeLocale, t } from "../i18n";
 import { openPage } from "../router";
 import { pushToast } from "../toasts";
 import { firstDayOfWeek } from "../ui";
@@ -13,6 +13,7 @@ import type { DragPlan, Slot } from "./drag";
 import { commitTimeEdit } from "./gesture";
 import { createGraphCalendar } from "./graphEvents";
 import { MonthView } from "./MonthView";
+import { CalendarSourceChip } from "./SourceChip";
 import { WeekView } from "./WeekView";
 import "./calendar.css";
 
@@ -82,16 +83,11 @@ export function JournalCalendar(props: { page: FeedPage; face: () => "week" | "m
       <div class="calendar-sources" role="group" aria-label={t("calendar-sources-label")}>
         <For each={calendar.sources()}>
           {(source) => (
-            <button
-              type="button"
-              class="calendar-source"
-              classList={{ "calendar-source-off": calendar.hidden().has(source.id) }}
-              aria-pressed={!calendar.hidden().has(source.id)}
-              data-calendar-source={source.id}
-              onClick={() => calendar.toggleSource(source.id)}
-            >
-              {render(source.label)}
-            </button>
+            <CalendarSourceChip
+              source={source}
+              hidden={calendar.hidden().has(source.id)}
+              onToggle={() => calendar.toggleSource(source.id)}
+            />
           )}
         </For>
       </div>

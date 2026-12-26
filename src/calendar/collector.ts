@@ -1,7 +1,9 @@
 import { msg, rawText, type UiText } from "../i18n";
+import { blockAccentColor } from "../blockColors";
+import { validZone, zoneLabel } from "../appZone";
 import type { FormulaEvalRow } from "../sheet/formulaEval";
 import { recordFacets, tableRowTitle } from "../sheet/tableFields";
-import { dayTimeOfIso, minutesOfDay, type DayKey, type DayTime } from "./dates";
+import { dayTimeInAppFrame, dayTimeOfIso, instantOfRecorded, minutesOfDay, type DayKey, type DayTime } from "./dates";
 
 /** One configured calendar source: a query whose rows appear on the calendar.
  *  v1 reads the notes through the same query path a sheet does (ADR 0030/0084), so the
@@ -18,16 +20,37 @@ export interface CalendarSource {
   query: string;
 }
 
+/** The `id` prefix a source that IS a tag family carries (`tag:Event`). One spelling, read by
+ *  the parser that writes it (`config.ts`) and by {@link sourceTagName}, so the tag a chip
+ *  names and the colour it is drawn in can never drift apart. */
+export const TAG_SOURCE_PREFIX = "tag:";
+
 /** The sources a calendar reads when the graph declares none (§6.3): the dated tasks the
  *  model files by `at::` (ADR 0088), plus the two tag families the LifeOS templates use.
  *  Each is an ordinary query over the notes — the same path a sheet uses — so the calendar
  *  can never disagree with a table about membership (ADR 0030); `label` is what its chip
- *  shows. */
+ *  shows.
+ *
+ *  The last source, `dated`, is the catch-all that makes the calendar a calendar of EVERY
+ *  dated block, not only marker-carrying tasks: a bare `(task)` matches a block only when it
+ *  has a TODO/DOING marker (see the store's `task` attribute), so a marker-less block that
+ *  carries only `SCHEDULED:`/`DEADLINE:` — or a record filing itself by `at::`/`start::`/
+ *  `date::`, such as an expense — reached no source at all and never appeared. `dated` names
+ *  those planning and fact-date fields, the same five the collector files by, so "all kinds of
+ *  times show up". It sits LAST so a task or tag family keeps the chip it already had. */
 export const DEFAULT_CALENDAR_SOURCES: readonly CalendarSource[] = [
   { id: "tasks", label: msg("calendar-source-task"), query: "(task)" },
-  { id: "tag:Workout", label: rawText("#Workout"), query: '(tag "Workout")' },
-  { id: "tag:Event", label: rawText("#Event"), query: '(tag "Event")' },
+  { id: `${TAG_SOURCE_PREFIX}Workout`, label: rawText("#Workout"), query: '(tag "Workout")' },
+  { id: `${TAG_SOURCE_PREFIX}Event`, label: rawText("#Event"), query: '(tag "Event")' },
+  { id: "dated", label: msg("calendar-source-dated"), query: "(or (scheduled) (deadline) (property at) (property start) (property date))" },
 ];
+
+/** The TAG a source names, or null when the source is not a tag family (a task state, a
+ *  property). A tag source is drawn in its tag's colour (ADR 0087), so the reader lives here
+ *  beside the prefix rather than being re-derived from the id at each call site. */
+export function sourceTagName(source: CalendarSource): string | null {
+  return source.id.startsWith(TAG_SOURCE_PREFIX) ? source.id.slice(TAG_SOURCE_PREFIX.length) : null;
+}
 
 /** One item on the calendar. A block is ONE item, however many sources find it. */
 export interface CalendarEvent {
@@ -40,6 +63,9 @@ export interface CalendarEvent {
   source: string;
   /** The tag that colours the chip (ADR 0087), or null for an untagged record. */
   tag: string | null;
+  /** The block's own `background-color::` accent (blockColors.ts), or null. A colour the
+   *  user picked for the block itself, drawn on the chip ahead of the tag's. */
+  color: string | null;
   /** OG's marker (TODO/DOING/DONE), for the chip's affordance. */
   marker: string | null;
   start: DayKey;
@@ -58,6 +84,29 @@ export interface CalendarEvent {
   deadlineTime: string | null;
   /** A bare date with no time: shown in the all-day band, never on an hour line. */
   allDay: boolean;
+  /** The zone the record's own dates were WRITTEN in (`tz::`), or null when it declares none
+   *  — i.e. "this wall clock is the app's own clock". The recorded text is never rewritten;
+   *  this only says which clock it is a reading of (dates.ts `dayTimeInAppFrame`). */
+  zone: string | null;
+  /** What `zone` is called at the item's own instant (`CET`, `GMT+5:30`), for a chip that
+   *  names the clock it prints. Null when no zone is declared. */
+  zoneLabel: string | null;
+  /** The zone the END value was written in (`end-tz::`), defaulting to `zone`: the arrival
+   *  zone of a flight. */
+  endZone: string | null;
+  /** What `endZone` is called at the end's own instant. Null when no zone is declared. */
+  endZoneLabel: string | null;
+  /** The item's own clock time AS RECORDED, when a zone moved it into the app's frame: the
+   *  local truth a reader at the record's place sees (`time` is then the app's frame). Null
+   *  when no conversion happened — nothing to say twice. */
+  localTime: string | null;
+  /** The end's recorded clock time, on the same rule as {@link localTime}. */
+  localEndTime: string | null;
+  /** The REAL length of a timed item, in minutes, measured between the two instants its zones
+   *  name — a flight's length is its flight time, not the difference of two clocks. Null unless
+   *  both ends name a time AND the record declares a zone: with no zone there is no instant to
+   *  measure between, and the app never invents a duration. */
+  durationMinutes: number | null;
   /** The `DEADLINE:`/`deadline::` day, drawn as its own ⚑ flag even when the item's own
    *  day came from somewhere else — a task can be scheduled AND due (§6.9). */
   deadline: DayKey | null;
@@ -71,62 +120,91 @@ export type CalendarDateField = "scheduled" | "deadline" | "at" | "start" | "dat
  *  stay separate and a caller cannot ask for a span edge that does not exist. */
 export type CalendarSpanField = "end" | "to";
 
-/** The date fields examined, in the plan's priority order (§6.3): a task's planning
- *  facets first, then the record timestamp `at::` (a record's home, ADR 0088), then the
- *  span's `start::`, then a plain `date::`. Each spelling the app and OG write is read:
- *  the planning form arrives as `SCHEDULED: <…>`, and a `scheduled::` property line lands
- *  in `properties`, so both are consulted. */
+/** The date fields examined, in this model's priority order: the block's **creation / fact
+ *  time** first — the record timestamp `at::` (a record's home, ADR 0088), the span's
+ *  `start::`, then a plain `date::` — and only then the **plan times** `SCHEDULED:` and
+ *  `DEADLINE:`, which are the block's DEADLINE (the end of the window it is active,
+ *  creation → deadline), never its start. Each spelling the app and OG write is read: the
+ *  planning form arrives as `SCHEDULED: <…>`, and a `scheduled::` property line lands in
+ *  `properties`, so both are consulted. */
 function dateValues(facets: ReturnType<typeof recordFacets>): { field: CalendarDateField; value: string | null | undefined }[] {
   if (!facets) return [];
   const props = new Map(facets.properties);
   return [
-    { field: "scheduled", value: facets.scheduled ?? props.get("scheduled") },
-    { field: "deadline", value: facets.deadline ?? props.get("deadline") },
     { field: "at", value: props.get("at") },
     { field: "start", value: props.get("start") },
     { field: "date", value: props.get("date") },
+    { field: "scheduled", value: facets.scheduled ?? props.get("scheduled") },
+    { field: "deadline", value: facets.deadline ?? props.get("deadline") },
   ];
 }
 
-/** The first of those values that names a day, with its time and its field. */
-function startOf(facets: ReturnType<typeof recordFacets>): (DayTime & { field: CalendarDateField }) | null {
+/** The clocks a record declares: the zone its own dates were written in (`tz::`) and the zone
+ *  its END was written in (`end-tz::` — the arrival zone of a flight, defaulting to the first).
+ *  A name this platform cannot resolve is NOT a zone, and the record is then read exactly as
+ *  written rather than converted through a guess. O(1). */
+function zonesOf(facets: ReturnType<typeof recordFacets>): { zone: string | null; endZone: string | null } {
+  const props = facets ? new Map(facets.properties) : new Map<string, string>();
+  const declared = props.get("tz");
+  const zone = validZone(declared) ? declared.trim() : null;
+  const declaredEnd = props.get("end-tz");
+  return { zone, endZone: validZone(declaredEnd) ? declaredEnd.trim() : zone };
+}
+
+/** The first of those values that names a day, with its time, its field, and the text it was
+ *  read from — resolved through the record's own zone when it declares one. */
+function startOf(
+  facets: ReturnType<typeof recordFacets>,
+  zone: string | null,
+): (DayTime & { field: CalendarDateField; value: string | null | undefined }) | null {
   for (const entry of dateValues(facets)) {
-    const found = dayTimeOfIso(entry.value);
-    if (found) return { ...found, field: entry.field };
+    const found = dayTimeInAppFrame(entry.value, zone);
+    if (found) return { ...found, field: entry.field, value: entry.value };
   }
   return null;
 }
 
 /** How the item's own day relates to a declared span: `end::`/`to::` close it, and the
- *  last day's time comes from the same value. An end on the SAME day is not a span — it
- *  is that item's end TIME, which the hour line needs. A span that ends before it begins
- *  is clamped to its start rather than drawn backwards. */
+ *  last day's time comes from the same value, read in the END's own zone (the arrival zone).
+ *  An end on the SAME day is not a span — it is that item's end TIME, which the hour line
+ *  needs. A span that ends before it begins is clamped to its start rather than drawn
+ *  backwards. */
 function spanOf(
   facets: ReturnType<typeof recordFacets>,
   start: DayTime,
-): { end: DayKey; endTime: string | null; endField: CalendarSpanField | null } {
+  endZone: string | null,
+): { end: DayKey; endTime: string | null; endField: CalendarSpanField | null; value: string | null | undefined } {
   const props = facets ? new Map(facets.properties) : new Map<string, string>();
   for (const field of ["end", "to"] as const) {
-    const found = dayTimeOfIso(props.get(field));
+    const value = props.get(field);
+    const found = dayTimeInAppFrame(value, endZone);
     if (!found) continue;
-    if (found.day > start.day) return { end: found.day, endTime: found.time, endField: field };
-    if (found.day === start.day && found.time) return { end: start.day, endTime: found.time, endField: field };
+    if (found.day > start.day) return { end: found.day, endTime: found.time, endField: field, value };
+    if (found.day === start.day && found.time) return { end: start.day, endTime: found.time, endField: field, value };
   }
-  return { end: start.day, endTime: start.time, endField: null };
+  return { end: start.day, endTime: start.time, endField: null, value: undefined };
+}
+
+/** The value that names the deadline: an explicit `DEADLINE:`/`deadline::`, else the plan
+ *  time `SCHEDULED:`/`scheduled::` — in this model any scheduled block is a deadline, the
+ *  end of the window it is active (creation → deadline). */
+function deadlineValue(facets: ReturnType<typeof recordFacets>): string | null | undefined {
+  if (!facets) return undefined;
+  const props = new Map(facets.properties);
+  return facets.deadline ?? props.get("deadline") ?? facets.scheduled ?? props.get("scheduled");
 }
 
 /** The deadline day, whenever one is declared — the ⚑ flag's own answer, independent of
- *  which field decided the item's day (a task can be scheduled and due, §6.9). */
-function deadlineOf(facets: ReturnType<typeof recordFacets>): DayKey | null {
-  if (!facets) return null;
-  return dayTimeOfIso(facets.deadline ?? new Map(facets.properties).get("deadline"))?.day ?? null;
+ *  which field decided the item's day (a task can be created AND due, §6.9). It is the
+ *  block's own plan, so it is read in the block's own zone. */
+function deadlineOf(facets: ReturnType<typeof recordFacets>, zone: string | null): DayKey | null {
+  return dayTimeInAppFrame(deadlineValue(facets), zone)?.day ?? null;
 }
 
 /** The clock time on that same deadline — the due day's bar time. Null when the deadline
  *  names none, so the due day falls back to an untimed mark in the Notes band. */
-function deadlineTimeOf(facets: ReturnType<typeof recordFacets>): string | null {
-  if (!facets) return null;
-  return dayTimeOfIso(facets.deadline ?? new Map(facets.properties).get("deadline"))?.time ?? null;
+function deadlineTimeOf(facets: ReturnType<typeof recordFacets>, zone: string | null): string | null {
+  return dayTimeInAppFrame(deadlineValue(facets), zone)?.time ?? null;
 }
 
 /** The items one source contributes: every row that names a day. A row with no date is
@@ -136,15 +214,23 @@ export function calendarEvents(rows: readonly FormulaEvalRow[], source: Calendar
   const out: CalendarEvent[] = [];
   for (const row of rows) {
     const facets = recordFacets(row);
-    const start = startOf(facets);
+    const { zone, endZone } = zonesOf(facets);
+    const start = startOf(facets, zone);
     if (start === null) continue;
-    const span = spanOf(facets, start);
+    const span = spanOf(facets, start, endZone);
+    // The two instants the zones name — what a REAL length needs, and what names each clock on
+    // the chip. Null throughout an unzoned record, which is read exactly as it always was.
+    const startInstant = instantOfRecorded(start.value, zone);
+    const endInstant = instantOfRecorded(span.value, endZone);
+    const recordedStart = dayTimeOfIso(start.value)?.time ?? null;
+    const recordedEnd = dayTimeOfIso(span.value)?.time ?? null;
     out.push({
       id: row.id,
       row,
       title: tableRowTitle(row),
       source: source.id,
       tag: facets?.tags[0] ?? null,
+      color: blockAccentColor(facets?.properties ?? []) ?? null,
       marker: facets?.marker ?? null,
       start: start.day,
       end: span.end,
@@ -153,8 +239,16 @@ export function calendarEvents(rows: readonly FormulaEvalRow[], source: Calendar
       time: start.time,
       endTime: span.endTime,
       allDay: start.time === null,
-      deadline: deadlineOf(facets),
-      deadlineTime: deadlineTimeOf(facets),
+      deadline: deadlineOf(facets, zone),
+      deadlineTime: deadlineTimeOf(facets, zone),
+      zone,
+      zoneLabel: zone === null ? null : zoneLabel(zone, startInstant),
+      endZone,
+      endZoneLabel: endZone === null ? null : zoneLabel(endZone, endInstant ?? startInstant),
+      localTime: recordedStart !== null && recordedStart !== start.time ? recordedStart : null,
+      localEndTime: recordedEnd !== null && recordedEnd !== span.endTime ? recordedEnd : null,
+      durationMinutes:
+        startInstant !== null && endInstant !== null && endInstant > startInstant ? Math.round((endInstant - startInstant) / 60_000) : null,
     });
   }
   return out;
@@ -178,7 +272,21 @@ export function pageDayEvents(rows: readonly FormulaEvalRow[], day: DayKey, sour
     // One exception to "untimed here": when this page IS the day the block is due, its own
     // deadline time places the mark, exactly as the graph's copy of the same block would.
     const due = event.deadline === day ? event.deadlineTime : null;
-    return { ...event, start: day, end: day, field: (event.deadline === day ? "deadline" : "at") as CalendarDateField, endField: null, time: due, endTime: null, allDay: due === null };
+    // The mark is a projection of the page, not of the record's own clock, so nothing claims a
+    // length or a converted time here — the zone the record declares stays named.
+    return {
+      ...event,
+      start: day,
+      end: day,
+      field: (event.deadline === day ? "deadline" : "at") as CalendarDateField,
+      endField: null,
+      time: due,
+      endTime: null,
+      allDay: due === null,
+      localTime: null,
+      localEndTime: null,
+      durationMinutes: null,
+    };
   });
   const placed = new Set(events.map((event) => event.id));
   for (const row of rows) {
@@ -190,6 +298,7 @@ export function pageDayEvents(rows: readonly FormulaEvalRow[], day: DayKey, sour
       title: tableRowTitle(row),
       source: source.id,
       tag: facets?.tags[0] ?? null,
+      color: blockAccentColor(facets?.properties ?? []) ?? null,
       marker: facets?.marker ?? null,
       start: day,
       end: day,
@@ -200,6 +309,13 @@ export function pageDayEvents(rows: readonly FormulaEvalRow[], day: DayKey, sour
       allDay: true,
       deadline: null,
       deadlineTime: null,
+      zone: null,
+      zoneLabel: null,
+      endZone: null,
+      endZoneLabel: null,
+      localTime: null,
+      localEndTime: null,
+      durationMinutes: null,
     });
   }
   return events;
@@ -217,6 +333,22 @@ export function mergeCalendarEvents(items: readonly CalendarEvent[]): CalendarEv
     merged.push(item);
   }
   return merged.sort((a, b) => a.start - b.start || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+}
+
+/** The item's own words with the TAG's text taken out: the calendar draws a tag as its BADGE
+ *  (ADR 0087), never as the `#name` a block happens to spell in its own text — so a record that
+ *  says `Hello #test` reads "Hello" beside the tag, rather than the tag twice. The tag is spelled
+ *  `#Name` or `#[[Name]]`, in any case; a longer word that merely begins with it (`#testing`) is
+ *  the block's own text and stays. Whitespace left behind by the removal is tidied. O(title). */
+export function titleWithoutTag(title: string, tag: string | null): string {
+  const name = tag?.trim();
+  if (!name) return title;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return title
+    .replace(new RegExp(`#\\[\\[${escaped}\\]\\]`, "gi"), " ")
+    .replace(new RegExp(`#${escaped}(?![\\w/-])`, "gi"), " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** True when `day` shows the item ONLY because it is due then. Such a mark carries the

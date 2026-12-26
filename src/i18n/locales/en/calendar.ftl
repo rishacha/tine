@@ -17,6 +17,7 @@ calendar-more-items = { NUMBER($count, useGrouping: 0) } more
 calendar-source-failed = A calendar source could not answer: { $message }
 calendar-sources-label = Calendar sources
 calendar-source-task = Task
+calendar-source-dated = Dated
 calendar-conflicts = { NUMBER($count, useGrouping: 0) } conflicts
 calendar-write-refused = That note cannot be changed here, so nothing was moved.
 calendar-settings-open = Calendar settings

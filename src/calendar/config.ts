@@ -4,7 +4,8 @@ import { graphOwner, readOwned } from "../owned";
 import { facetsOf } from "../render/facets";
 import { pageHeaderProperties } from "../document";
 import { markerQuery } from "../tineKeys";
-import { DEFAULT_CALENDAR_SOURCES, type CalendarSource } from "./collector";
+import { validZone } from "../appZone";
+import { DEFAULT_CALENDAR_SOURCES, TAG_SOURCE_PREFIX, type CalendarSource } from "./collector";
 import { daysBetween, type DayKey } from "./dates";
 
 /** Which face of the calendar the panel shows (§6.2). Day and timeline are later phases. */
@@ -34,6 +35,12 @@ export interface CalendarConfig {
   weekends: boolean;
   /** How many days before a deadline the ⚑ turns urgent, then due (§6.9). */
   deadline: { soonDays: number; nowDays: number };
+  /** The zone the GRID — and the app's clock — reads in (an IANA name, e.g.
+   *  `Europe/Berlin`), or null for the device's own zone. It is the app's one clock
+   *  authority (src/journal.ts `setGraphZone`), so the day a record is stamped with,
+   *  the journal the feed opens and the hour a bar is drawn on all agree; a name the
+   *  platform cannot resolve is refused and the device's zone stands. */
+  timezone: string | null;
 }
 
 export const DEFAULT_SNAP_MINUTES = 15;
@@ -47,6 +54,7 @@ export const DEFAULT_CALENDAR_CONFIG: CalendarConfig = {
   minMinutes: DEFAULT_MIN_MINUTES,
   weekends: true,
   deadline: { soonDays: 7, nowDays: 2 },
+  timezone: null,
 };
 
 /** A bounded integer read from config text, or null when it is not one. Config is written
@@ -95,7 +103,7 @@ export function parseCalendarSources(value: string): CalendarSource[] {
       if (!seen.has(source.id)) { seen.add(source.id); out.push(source); }
     } else if (kind === "tags" || kind === "tag") {
       for (const name of tagNames(clause)) {
-        const id = `tag:${name}`;
+        const id = `${TAG_SOURCE_PREFIX}${name}`;
         if (seen.has(id)) continue;
         seen.add(id);
         out.push({ id, label: rawText(`#${name}`), query: `(tag ${JSON.stringify(name)})` });
@@ -140,6 +148,12 @@ export function parseCalendarConfig(props: readonly (readonly [string, string])[
       const lower = value.toLowerCase();
       if (lower === "true") config.weekends = true;
       else if (lower === "false") config.weekends = false;
+    } else if (key === "tine.calendar.tz" || key === "tine.calendar.timezone") {
+      // The zone the whole app reads its clock in (the day a record is stamped with, the
+      // journal the feed opens, the grid's hour lines). Only a name this platform can
+      // resolve is accepted: a typo leaves the device's own zone in place rather than
+      // silently shifting every day by nothing at all.
+      if (validZone(value)) config.timezone = value;
     } else if (key === "tine.calendar.deadline_tint") {
       // `7d,2d`: the day count at which the ⚑ turns urgent, then the count at which it is
       // due. Both are day counts and the urgent window must be the wider one; a nonsense
@@ -188,6 +202,9 @@ export const CALENDAR_CONFIG_KEYS = [
   "tine.calendar.min_minutes",
   "tine.calendar.weekends",
   "tine.calendar.deadline_tint",
+  // The app's clock zone. Kept in this key list so an edit re-reads the config live; the
+  // settings panel's own rows are a bespoke table, so this key adds no row of its own.
+  "tine.calendar.tz",
 ] as const;
 
 /** Whether a block's properties carry a calendar config key — how the settings block is

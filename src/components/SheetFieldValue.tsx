@@ -9,6 +9,8 @@ import { cellView, isEnumFieldType, type CellView } from "../sheet/cellPresentat
 import type { FormulaValue } from "../sheet/formula";
 import { markerLabelClickable } from "../editor/repeat";
 import { journalTitleForDate } from "../journal";
+import { t } from "../i18n";
+import { DateChip } from "./DateChip";
 import { isRecordKey } from "../render/recordKeys";
 import { openPage } from "../router";
 import { linkPageKind } from "../pageIndex";
@@ -98,10 +100,18 @@ export function FieldValueView(props: {
             {(day) => (
               /* A date/datetime PROPERTY names a day, so its cell shows the app's own page
                  reference: the value IS a linked reference — link colour, hover peek, the
-                 sidebar/pane modifiers — exactly as in the block's own property rows. */
-              <span class={`date-chip ${v().cls} sheet-time-chip-link`} onDblClick={dbl()}>
+                 sidebar/pane modifiers — exactly as in the block's own property rows. The chip
+                 is the SAME badge a block carries, so the pencil that edits it (the shared date
+                 picker) sits in the same place on every date in the app (ADR 0088/0091). */
+              <DateChip
+                tone={v().cls}
+                extraClass="sheet-time-chip-link"
+                editTitle={t("property-editor-value")}
+                onEdit={props.onControlClick}
+                onDblClick={dbl()}
+              >
                 <PageRef name={day()} alias={v().text} />
-              </span>
+              </DateChip>
             )}
           </Show>
         )}

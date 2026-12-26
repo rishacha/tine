@@ -662,9 +662,9 @@ describe("SheetTable", () => {
     });
     const { root, dispose } = mount(() => <Block id="table" />);
     try {
-      // A schema-declared `tags` column is `prop:tags`; the builtin `tags` field is
-      // the same property observed on a row. Both open this editor.
-      expect(cell(root, 0, 1).getAttribute("data-sheet-column-id")).toBe("prop:tags");
+      // The row's `tags::` row IS its tag (the projection reads it), so the column is the
+      // builtin tag column — chips, not a text field — and there is no second `prop:tags`.
+      expect(cell(root, 0, 1).getAttribute("data-sheet-column-id")).toBe("tags");
       expect([...root.querySelectorAll(".sheet-field-header")]
         .filter((h) => (h.getAttribute("data-sheet-field") ?? "").endsWith("tags"))).toHaveLength(1);
       cell(root, 0, 1).click();
@@ -1284,8 +1284,11 @@ describe("SheetTable", () => {
     expect(checkbox?.readOnly).toBe(true);
     expect(checkbox?.checked).toBe(true);
     expect(cell(root, 0, 2).classList.contains("sheet-number-cell")).toBe(true);
-    expect(cell(root, 0, 3).querySelector(".date-chip")?.textContent).toBe("2026-07-08");
-    expect(cell(root, 0, 4).querySelector(".date-chip")?.textContent).toBe("2026-07-08 09:30");
+    // The date/datetime chip is the SAME badge a block carries: the day as a page reference,
+    // with the shared date picker on its pencil (ADR 0088/0091).
+    expect(cell(root, 0, 3).querySelector(".date-chip .page-ref")?.textContent).toBe("2026-07-08");
+    expect(cell(root, 0, 3).querySelector(".date-chip-edit")).not.toBeNull();
+    expect(cell(root, 0, 4).querySelector(".date-chip .page-ref")?.textContent).toBe("2026-07-08 09:30");
     expect(cell(root, 0, 5).querySelector(".sheet-tag-chip")?.textContent).toBe("todo");
     expect([...cell(root, 0, 6).querySelectorAll(".sheet-tag-chip")].map((el) => el.textContent)).toEqual([
       "alpha",
@@ -1661,9 +1664,9 @@ describe("SheetTable", () => {
       </>
     ));
 
-    // The chip LINKS to the day (ADR 0088); the pencil beside it is the typed editor,
-    // which is the shared date picker.
-    (cell(root, 0, 1).querySelector(".sheet-cell-edit-time") as HTMLElement).click();
+    // The chip LINKS to the day (ADR 0088); the pencil in that same badge is the typed
+    // editor, which is the shared date picker.
+    (cell(root, 0, 1).querySelector(".date-chip-edit") as HTMLElement).click();
     expect(root.querySelector(".date-picker")).not.toBeNull();
     const day10 = [...root.querySelectorAll(".date-picker .dp-cell")]
       .find((el) => el.textContent?.trim() === "10") as HTMLButtonElement | undefined;
@@ -1672,7 +1675,7 @@ describe("SheetTable", () => {
     // value edit must not reorder the columns (GH #216).
     expect(doc.byId.r1.raw).toBe("Task\ndue:: 2026-07-10\nstarts:: 2026-07-08 09:30");
 
-    (cell(root, 0, 2).querySelector(".sheet-cell-edit-time") as HTMLElement).click();
+    (cell(root, 0, 2).querySelector(".date-chip-edit") as HTMLElement).click();
     const day11 = [...root.querySelectorAll(".date-picker .dp-cell")]
       .find((el) => el.textContent?.trim() === "11") as HTMLButtonElement | undefined;
     day11!.click();

@@ -170,7 +170,11 @@ rendered-mark-undone = Mark undone
 
 rendered-mark-done = Mark done
 
+rendered-scheduled-open-day = Scheduled — open its day
+
 rendered-scheduled-click-to-change = Scheduled — click to change
+
+rendered-deadline-open-day = Deadline — open its day
 
 rendered-deadline-click-to-change = Deadline — click to change
 

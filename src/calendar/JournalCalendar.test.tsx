@@ -38,8 +38,9 @@ const DAY = localCalendarDate(2026, 11, 15)!;
 const dayKey = () => localDayKey(DAY);
 const page = (): FeedPage => ({ name: journalTitle(DAY), kind: "journal" } as FeedPage);
 const event = (id: string, start: number, time: string | null = null): CalendarEvent => ({
-  id, row: {} as CalendarEvent["row"], title: id, source: "s", tag: null, marker: null,
+  id, row: {} as CalendarEvent["row"], title: id, source: "s", tag: null, color: null, marker: null,
   start, end: start, field: "at", endField: null, time, endTime: null, allDay: time === null, deadline: null, deadlineTime: null,
+  zone: null, zoneLabel: null, endZone: null, endZoneLabel: null, localTime: null, localEndTime: null, durationMinutes: null,
 });
 const mount = (face: "week" | "month") => {
   state.config = DEFAULT_CALENDAR_CONFIG;

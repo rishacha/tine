@@ -168,7 +168,11 @@ rendered-mark-undone = 标为未完成
 
 rendered-mark-done = 标为已完成
 
+rendered-scheduled-open-day = 计划日期，打开当天
+
 rendered-scheduled-click-to-change = 计划日期，点击更改
+
+rendered-deadline-open-day = 截止日期，打开当天
 
 rendered-deadline-click-to-change = 截止日期，点击更改
 

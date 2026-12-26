@@ -53,6 +53,8 @@ import { installMiddleClickPasteGuard } from "./middleClickPaste";
 import { withoutPageInventory } from "./pageIndex";
 import "./styles/editableEmoji.css";
 import "./styles/app.css";
+import "./styles/dateChip.css"; // the block's scheduled/deadline date chip (split out of app.css)
+import "./styles/tagTable.css"; // a tag page's marker strip + column editor
 import "./styles/capture.css";
 
 // The capture WebView is granted no graph-wide read (no graph slot).
