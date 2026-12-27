@@ -3,6 +3,16 @@
 **/target
 Cargo.lock.bak
 
+# Tauri writes a capability schema per platform beside the tracked ones:
+# `macOS-schema.json` (and a future `windows-`/`iOS-schema.json`) is a
+# byte-identical copy of the reviewed `desktop-schema.json`, rewritten by any
+# local `tauri dev`/`tauri build` on that platform. The tracked `desktop-`,
+# `linux-`, `android-` and `mobile-schema.json`, `acl-manifests.json` and
+# `capabilities.json` are the reviewed set and stay tracked.
+/src-tauri/gen/schemas/macOS-schema.json
+/src-tauri/gen/schemas/windows-schema.json
+/src-tauri/gen/schemas/iOS-schema.json
+
 # Node
 node_modules
 dist
@@ -27,6 +37,12 @@ dist
 samples/*/publish
 screenshots/
 scripts/app-icon-1024.png
+
+# A graph's own `logseq/` scaffolding at the repo root. The e2e and CLI scripts
+# take their graph from `GRAPH`/`TINE_GRAPH` and write `logseq/config.edn` into
+# it, so a run pointed at the repo leaves one here (`:tine/guide-announced?`).
+# The repo root is not a graph: this is debris, never a source directory.
+/logseq/
 
 # Agent working agreement: repo-root AGENTS.md / CLAUDE.md are tracked POINTERS
 # to the canonical ../tine-agents/AGENTS.md (kept outside the
