@@ -258,6 +258,28 @@ function tagsOf(blocks: readonly Block[]): string[] {
   return out;
 }
 
+/** The tags a block spells INSIDE its own text — `#tag` / `#[[Work Meals]]` in a
+ *  sentence. ADR 0095 keeps the app from WRITING that spelling (a gesture applies
+ *  the block's `tags::` property instead), but a file, or an older build, may
+ *  still carry one, and the person can convert it. This is the same AST walk
+ *  {@link tagsOf} uses for its inline half; a `tags::` value is NOT here. O(block),
+ *  one parse. */
+export function inlineTagsOf(raw: string, format: Format): string[] {
+  // Negative-only prefilter: every inline tag spelling starts with `#` (a bare
+  // `#name` and the bracketed `#[[Work Meals]]` alike), so a block without one
+  // never pays for the parse. Positive classification stays the parser's.
+  if (!raw.includes("#")) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const b of parseBody(raw, format)) {
+    if ((b.kind === "bullet" || b.kind === "heading") && b.htags) {
+      for (const tag of b.htags) pushTag(out, seen, tag);
+    }
+    if ("inline" in b && Array.isArray(b.inline)) collectTagsFromInline(b.inline, out, seen);
+  }
+  return out;
+}
+
 const UTF8_ENCODER = new TextEncoder();
 const UTF8_DECODER = new TextDecoder();
 

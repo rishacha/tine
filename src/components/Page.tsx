@@ -6,6 +6,7 @@ import { t, msg } from "../i18n";
 import { reportUiFailure, reportUnreadableFiles } from "../uiFailure";
 import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, untrack, useContext, type JSX } from "solid-js";
 import { mainPages, pageByName, loadFeed, appendFeed, emptyPage, withToday, toLoadablePage, loadRoutedPage, setFeedExtender, formatForBlock, readPageProperties, setPageProperty, ensureEmptyBlock, insertEmptyChildBlock, promotePagePreamble, beginPageHeaderEdit, pageHeaderProperties, isBlockMoving, isDirty, isSaving, installPageIdentityNavigation, rekeyPageIdentityByPath, type FeedPage, node as docNode, feedNames, isLoaded, loadedPage, pinPageWhileDrafting, clearSelection } from "../document";
+import { convertPageInlineTags } from "../tagFields";
 import { resolveRouteBlock, sameRoute, pageTargetFromFeedPage, pageTargetFromRoute, pageTargetMatchesLoaded, openPageTargetInNewTab, openInNewTab, type PaneRouter } from "../router";
 import { PaneContext, focusedPaneId, focusedRouter, openRouteInOtherPane, rewritePageTargetAcrossPanes } from "../panes";
 import { internalLinkAuxClick, internalLinkDest, internalLinkMouseDown } from "../linkGesture";
@@ -592,6 +593,9 @@ export function PageView(): JSX.Element {
           // read throws and is caught below, so we never overwrite a page whose
           // load errored with empty content.
           const refusal = loadRoutedPage(dto ? toLoadablePage(dto, r.name) : emptyPage(r.name, r.pageKind));
+      // ADR 0096: prose that still SPELLS a tag (`- TODO  Hello #test`) converts as the page is
+      // admitted, in one undo unit for the page; idempotent, so a second visit writes nothing.
+      convertPageInlineTags(r.name);
           if (refusal) {
             // Ending the feed edit can leave its host close in flight. Retry
             // through the same safety gate; never replace an unsettled owner.

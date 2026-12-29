@@ -126,6 +126,7 @@ context-menu-ui-collapse-all = Collapse all
 context-menu-ui-expand-all = Expand all
 context-menu-ui-used-for-new-journals = ✓ Used for new journals
 context-menu-ui-use-for-new-journals = Use for new journals
+context-menu-ui-move-inline-tags-to-property = Move inline tags into the block's property
 context-menu-ui-delete =
     { $count ->
         [one] Delete block

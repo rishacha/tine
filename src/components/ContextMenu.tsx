@@ -23,7 +23,7 @@ import { setPageProperty } from "../document";
 import { carryDay } from "../carry";
 import { journalTitle, appNow } from "../journal";
 import { BLOCK_COLOR_NAMES, BLOCK_COLOR_SWATCH } from "../blockColors";
-import { blockSubtreeMarkdown, deleteBlock, deleteSelection, selectionMarkdown, withUndoUnit, setBlockProperty, toggleBlockProperty, toggleOwnNumberedList, blockProperty, setSelectionHeading, blockWritable, setCollapsedTrees, flushPage, deletePage, restoreTodayJournalInFeed, reportPageLoadRefusal, selectedIds, blockPageReadOnly, pageByName, buildClipboardPayload, insertOutlineBefore, blockExternalId, node as docNode } from "../document";
+import { blockSubtreeMarkdown, deleteBlock, deleteSelection, selectionMarkdown, withUndoUnit, setBlockProperty, toggleBlockProperty, toggleOwnNumberedList, blockProperty, setSelectionHeading, blockWritable, setCollapsedTrees, flushPage, deletePage, restoreTodayJournalInFeed, reportPageLoadRefusal, selectedIds, blockPageReadOnly, pageByName, buildClipboardPayload, insertOutlineBefore, blockExternalId, formatForBlock, node as docNode } from "../document";
 import { renameOrMergePage, renameOutcomeMessage } from "../graph";
 import { openDurableBlock } from "../blockRefActions";
 import { editOccurrence, removeOccurrence, replaceOccurrenceWithEmbed, replaceOccurrenceWithTargetText, type OwnedOccurrence } from "../refOccurrence";
@@ -35,6 +35,7 @@ import { canConvertPipeTableToGrid, convertGridToPipeTable, convertPipeTableToGr
 import { appendSheetCellChild, deleteColumn, setBoardGroupBy } from "../sheet/mutations";
 import { cellBlockId, cellForBlockId, cellOwner, cellSel, focusCell, setCellSel } from "../sheet/selection";
 import { boardGroupByOptions, fieldIdsForBlocks, fieldLabel, isFieldId, type FieldId } from "../sheet/fields";
+import { inlineTagNames, moveInlineTagsToProperty } from "../tagFields";
 import { endEdit, startEditing } from "../editorController";
 import { copyStripCollapsed } from "../copySettings";
 import { copyBlockOutline, writeClipboardText } from "../clipboard";
@@ -1180,6 +1181,13 @@ function blockActions(id: string, x: number, y: number, commentSelection: Return
     // GH #164: in the WRITABLE arm only; the read-only arm returned above.
     { label: msg("context-menu-ui-properties"), run: () => openBlockProps(id, x, y) },
     ...(!multi && blockProperty(id, "tine.author") !== null ? [{ label: msg("comment-remove-author"), run: () => { endEdit("select-block"); setBlockProperty(id, "tine.author", null); } }] : []),
+    // ADR 0095: a tag belongs in the block's `tags::` property, not in the sentence. The app never
+    // writes the inline spelling any more, but a file — or a block written before 0095 — may still
+    // carry one, and the `tags::` line stays out of the editor buffer while an inline `#tag` does
+    // not. Offered only when the block actually spells one, and run only from this gesture.
+    ...(!multi && formatForBlock(id) === "md" && inlineTagNames(id).length
+      ? [{ label: msg("context-menu-ui-move-inline-tags-to-property"), run: () => { moveInlineTagsToProperty(id); } }]
+      : []),
     // The keyboard route to "a block above this one" is Enter at offset 0, which
     // splits; a code block owns its Enter key, so a code block first on a page
     // (or first in any subtree) left the top unreachable (GH #480).

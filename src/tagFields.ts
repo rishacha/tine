@@ -16,9 +16,10 @@
 // Both gestures ride the caller's OWN guarded tag write plus the guarded property write
 // (`setBlockProperty`), inside ONE undo unit, so Ctrl+Z returns the tag and its properties
 // together (nested units join: store.ts `withUndoUnit`). Nothing here writes raw text itself.
-import { blockProperty, node as docNode, setBlockProperty, withUndoUnit } from "./document";
+import { blockProperty, formatForBlock, node as docNode, pageByName, setBlockProperty, withUndoUnit } from "./document";
 import { propertyKeyNorm } from "./render/block";
-import { readField, writeField } from "./sheet/fields";
+import { inlineTagsOf } from "./render/facets";
+import { readField, writeField, writeTagDelta, writeTagPropertyDelta } from "./sheet/fields";
 import { tagSchemaBuiltins, tagSchemaFields, type SeedableBuiltin, type TagSchemaField } from "./tagSchema";
 
 /** One field a tag gives a record: a property LINE or one of the substrate's own FACETS, with the
@@ -146,3 +147,79 @@ export function removeTagWithFields(
     return true;
   });
 }
+
+/** The tags a block spells INSIDE its own sentence — `#tag` / `#[[Work Meals]]` — in file order,
+ *  deduplicated case-insensitively (the identity the tag write uses). ADR 0095 keeps the app from
+ *  WRITING that spelling, but a file, or a block written before it, may still carry one, and this
+ *  is the list a gesture offers to convert. O(block), one parse. */
+export function inlineTagNames(id: string): string[] {
+  const block = docNode(id);
+  if (!block) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const tag of inlineTagsOf(block.raw, formatForBlock(id))) {
+    const name = tag.replace(/^#+/, "");
+    if (name && !seen.has(name.toLowerCase())) {
+      seen.add(name.toLowerCase());
+      out.push(name);
+    }
+  }
+  return out;
+}
+
+/** Move every tag the block spells in its sentence into its own `tags::` property (ADR 0095's
+ *  spelling, the one the panel and the chips edit): the inline occurrence is cut, the property
+ *  gains the tag, and the tag's declared fields are given (ADR 0093) — ONE undo unit, so Ctrl+Z
+ *  puts the `#tag` back in the sentence. Returns how many tags moved.
+ *
+ *  This is the one gesture that rewrites a person's prose, so it runs ONLY from that person's own
+ *  explicit action (the block's menu) — never on save, never on open. `writeTagDelta` refuses a
+ *  block that does not spell the tag inline, which is what keeps a `tags::`-only tag untouched. */
+export function moveInlineTagsToProperty(id: string): number {
+  const node = docNode(id);
+  if (!node) return 0;
+  // The inline spelling is Markdown's (`writeTagDelta` owns the cut and refuses others), so an Org
+  // block keeps its inline tag.
+  if (formatForBlock(id) !== "md") return 0;
+  const inline = inlineTagNames(id);
+  if (!inline.length) return 0;
+  return withUndoUnit("tag:inline-to-property", [node.page], () => {
+    let moved = 0;
+    for (const tag of inline) {
+      // The cut is the test: a tag the sentence does not spell inline is left alone.
+      if (!writeTagDelta(id, { remove: tag })) continue;
+      if (!writeTagPropertyDelta(id, { add: tag })) continue;
+      seedTagFields(id, tag);
+      moved += 1;
+    }
+    return moved;
+  });
+}
+
+/** Every block on `page` that still SPELLS a tag in its sentence gets that tag moved onto the
+ *  block's own line (ADR 0096), in ONE undo unit for the whole page — so a graph whose prose
+ *  predates ADR 0095 converts once, as it is read, instead of a click per block. Idempotent: a page
+ *  that spells none reports 0 and writes nothing, so it is safe to run on every admission. Cost
+ *  O(blocks on the page), and each block's parse is skipped unless its text holds a `#`. */
+export function convertPageInlineTags(page: string): number {
+  // The page's blocks come through the document barrel's own accessors (`pageByName`, `node`): a
+  // module outside `document/` may not reach for `doc` itself (guard I-11).
+  const ids: string[] = [];
+  const visit = (id: string) => {
+    const node = docNode(id);
+    if (!node) return;
+    ids.push(id);
+    for (const child of node.children) visit(child);
+  };
+  for (const root of pageByName(page)?.roots ?? []) visit(root);
+  // Which blocks still SPELL one, decided before any unit opens: a page that spells none must push
+  // no undo entry at all, or merely opening a page would cost the person a Ctrl+Z.
+  const spelling = ids.filter((id) => inlineTagNames(id).length > 0);
+  if (!spelling.length) return 0;
+  return withUndoUnit("tag:inline-to-property", [page], () => {
+    let moved = 0;
+    for (const id of spelling) moved += moveInlineTagsToProperty(id);
+    return moved;
+  });
+}
+

@@ -195,6 +195,7 @@ context-menu-ui-expand-all = 全部展开
 context-menu-ui-used-for-new-journals = ✓ 用于新日记
 
 context-menu-ui-use-for-new-journals = 用于新日记
+context-menu-ui-move-inline-tags-to-property = 将行内标签移入块属性
 
 context-menu-ui-delete = { $count ->
     [one] 删除块

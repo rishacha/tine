@@ -67,6 +67,48 @@ describe("BlockMenu — convert an outline into a grid (Show children as →)", 
       loaded: true,
     });
   }
+  // ADR 0095/0096: the app writes a tag as the block's own `tags::` property, so a block that still
+  // SPELLS one in its sentence — `#test`, which an older build appended — offers to move it onto a
+  // line of its own, where the panel, the chips and the (hidden) property line all read it.
+  describe("BlockMenu — an inline #tag moves onto the block's own line", () => {
+    beforeAll(async () => {
+      await initParser();
+    });
+    afterEach(() => {
+      resetStore();
+      closeContextMenu();
+      document.body.innerHTML = "";
+    });
+    it("offers the action on a block that spells one, and does it in one step", () => {
+      setDoc({
+        byId: {
+          tagged: { id: "tagged", raw: "Hello #test", collapsed: false, parent: null, page: "P", children: [] },
+          plain: { id: "plain", raw: "Hello", collapsed: false, parent: null, page: "P", children: [] },
+        },
+        pages: [{ name: "P", kind: "page", title: "P", preBlock: null, roots: ["tagged", "plain"], format: "md", readOnly: false, guide: false }],
+        feed: ["P"],
+        loaded: true,
+      });
+      const root = document.createElement("div");
+      document.body.appendChild(root);
+      const dispose = render(() => <ContextMenu />, root);
+      try {
+        openContextMenu(10, 10, "tagged");
+        const label = "Move inline tags into the block's property";
+        const action = [...document.querySelectorAll<HTMLElement>(".ctx-item")]
+          .find((el) => el.textContent?.trim() === label);
+        expect(action).toBeDefined();
+        action!.click();
+        expect(doc.byId.tagged.raw).toBe("Hello\ntags:: test");
+        // A block that spells no inline tag is never offered it.
+        openContextMenu(10, 10, "plain");
+        expect([...document.querySelectorAll(".ctx-item")].map((el) => el.textContent?.trim())).not.toContain(label);
+      } finally {
+        dispose();
+      }
+    });
+  });
+
   const menuLabels = () => [...document.querySelectorAll(".ctx-item")].map((e) => e.textContent?.trim() ?? "");
 
   it("offers a durable new-tab destination for writable and read-only blocks", () => {

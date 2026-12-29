@@ -11,7 +11,8 @@ import { initParser } from "./render/parse";
 import { blockProperty, node, readPageProperty, resetStore, setBlockProperty, setRaw, undo } from "./document";
 import { setDoc, type FeedPage } from "./document/model";
 import { readField, writeField } from "./sheet/fields";
-import { addTagWithFields, removeTagWithFields, tagSeedValues } from "./tagFields";
+import { addTagWithFields, convertPageInlineTags, inlineTagNames, moveInlineTagsToProperty, removeTagWithFields, tagSeedValues } from "./tagFields";
+import { loadRoutedPage } from "./document/workingSet";
 
 beforeAll(() => initParser());
 afterEach(() => resetStore());
@@ -166,3 +167,91 @@ it("writes nothing on a read-only page, and says so", () => {
   expect(blockProperty("b1", "reps")).toBeNull();
   expect(readPageProperty("Workout", "tine.fields")).not.toBeNull();
 });
+
+// ADR 0095: the app writes a tag as the block's `tags::` property, never as `#tag` in the text. A
+// file, or a block written before 0095, may still SPELL one inline — and that spelling is what
+// shows in the editor buffer while the property line stays hidden. `moveInlineTagsToProperty` is
+// the person's own gesture that converts it: the sentence loses the `#tag`, the property gains it,
+// and ONE undo puts the sentence back.
+it("lists only the tags the block SPELLS inline, never its tags:: values", () => {
+  load("Lunch #fruit");
+  expect(inlineTagNames("b1")).toEqual(["fruit"]);
+  setBlockProperty("b1", "tags", "office");
+  // A property value is a tag too (ADR 0027 reads both spellings), but it is not spelled in the
+  // sentence, so it is not something the convert gesture has to take out.
+  expect(inlineTagNames("b1")).toEqual(["fruit"]);
+  load("Lunch");
+  setBlockProperty("b1", "tags", "office");
+  expect(inlineTagNames("b1")).toEqual([]);
+});
+
+it("moves an inline #tag into the block's tags:: property, in one undo step", () => {
+  load("Lunch #fruit", [tagPage("fruit", "tine.fields:: color=text\ntine.defaults:: color=red")]);
+  expect(moveInlineTagsToProperty("b1")).toBe(1);
+  // The sentence no longer carries the tag, and the property does — the spelling the panel, the
+  // chips and the (hidden) property line all read.
+  expect(node("b1")!.raw).toBe("Lunch\ntags:: fruit\ncolor:: red");
+  expect(blockProperty("b1", "tags")).toBe("fruit");
+  undo();
+  expect(node("b1")!.raw).toBe("Lunch #fruit");
+  expect(blockProperty("b1", "tags")).toBeNull();
+});
+
+it("moves several inline tags at once, and leaves a tags:: value alone", () => {
+  load("Lunch #fruit #office");
+  setBlockProperty("b1", "tags", "travel");
+  expect(moveInlineTagsToProperty("b1")).toBe(2);
+  // Every inline occurrence is gone; the tag that was already a property value stays, and the two
+  // that moved join it.
+  expect(node("b1")!.raw).not.toContain("#fruit");
+  expect(node("b1")!.raw).not.toContain("#office");
+  expect(blockProperty("b1", "tags")).toBe("travel, fruit, office");
+  undo();
+  expect(node("b1")!.raw).toBe("Lunch #fruit #office\ntags:: travel");
+  expect(blockProperty("b1", "tags")).toBe("travel");
+});
+
+it("does nothing when the block spells no tag inline", () => {
+  load("Lunch");
+  setBlockProperty("b1", "tags", "office");
+  expect(moveInlineTagsToProperty("b1")).toBe(0);
+  expect(node("b1")!.raw).toBe("Lunch\ntags:: office");
+  expect(blockProperty("b1", "tags")).toBe("office");
+});
+
+// ADR 0096: a page whose prose still SPELLS a tag — `- TODO  Hello #test`, written before ADR 0095 —
+// converts as it is admitted, so a graph cleans up once as it is read rather than a click per block.
+// The conversion rewrites a person's prose, so it is ONE undo step for the whole page, and it is
+// idempotent: the second pass finds nothing to cut and writes nothing at all.
+it("converts a page's inline tags in one undo step, and writes nothing the second time", () => {
+  load("TODO  Hello #test\nDEADLINE: <2026-12-26 Sat 21:31>");
+  expect(convertPageInlineTags("Journal")).toBe(1);
+  expect(node("b1")!.raw).toBe("TODO  Hello\nDEADLINE: <2026-12-26 Sat 21:31>\ntags:: test");
+  // Idempotent: the page spells none now, so a second admission is free.
+  expect(convertPageInlineTags("Journal")).toBe(0);
+  expect(node("b1")!.raw).toBe("TODO  Hello\nDEADLINE: <2026-12-26 Sat 21:31>\ntags:: test");
+  // ONE Ctrl+Z takes back the conversion the page's admission made.
+  undo();
+  expect(node("b1")!.raw).toBe("TODO  Hello #test\nDEADLINE: <2026-12-26 Sat 21:31>");
+});
+
+it("converts the tags of a page as the router admits it", () => {
+  resetStore();
+  const refusal = loadRoutedPage({
+    name: "Journal",
+    kind: "journal",
+    title: "Journal",
+    pre_block: null,
+    format: "md",
+    blocks: [
+      { id: "b1", raw: "TODO  Hello #test\nDEADLINE: <2026-12-26 Sat 21:31>", collapsed: false, children: [] },
+    ],
+  });
+  expect(refusal).toBeNull();
+  // The route admits the page (components/Page.tsx) and then converts it; here the conversion is
+  // called the way the route calls it, so the function the route runs is the one under test.
+  expect(convertPageInlineTags("Journal")).toBe(1);
+  expect(node("b1")!.raw).toContain("tags:: test");
+  expect(node("b1")!.raw).not.toContain("#test");
+});
+

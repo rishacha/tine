@@ -662,6 +662,7 @@ export interface MessageArgs {
   "context-menu-ui-hierarchify-into-columns": {};
   "context-menu-ui-insert-block-above": {};
   "context-menu-ui-make-a-template": {};
+  "context-menu-ui-move-inline-tags-to-property": {};
   "context-menu-ui-no-background": {};
   "context-menu-ui-no-grouping": { "choice1": string | number };
   "context-menu-ui-no-structural-actions": {};
