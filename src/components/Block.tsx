@@ -183,7 +183,7 @@ import { blockFirstLine, formatForBlockId, isBlockEmbedMacro, listLineAt, neares
 import { commentFromEditor, replyOnEnter } from "../commentActions";
 import { AuthorChip, CommentComposer, CommentHeader, CommentQuoteHeader, MarginMarker, QuoteHighlightProvider } from "./CommentParts";
 import { commentEditorHide, commentFacts, marginNavigation, marginOutline } from "./blockComments";
-import { tagColumnHide } from "../editor/tagColumnHide";
+import { loadTagSchemaPages, tagColumnHide } from "../editor/tagColumnHide";
 import { BlockRefCountBadge } from "./BlockRefCountBadge";
 import { documentHasFocus, documentOf, isElementTag, listen, newResizeObserver, nextFrame, onEachWindow, requestFrame, viewportOf, windowOf } from "../windowRealm";
 type SheetSlashView = "grid" | "table" | "board";
@@ -667,6 +667,7 @@ export function Editor(props: { id: string; propertySession?: ReturnType<typeof 
       // panel was open (Block.pagePropertyEnter.test.tsx, GH #138).
       : props.manageProperties && !isFirstPagePropertiesBlock(node().raw) ? HIDE_ALL
       : commentHide === SHEET_CELL_HIDE ? tagHide(true) ?? SHEET_CELL_HIDE : tagHide(false) ?? commentHide;
+  createEffect(() => void loadTagSchemaPages(propertySession.facets(node().raw, pageFmt()).tags)); // its `tine.fields::` decides `hideFn`
   const editorParts = createMemo(() => propertySession.split(node().raw, hideFn(), pageFmt()));
   const editorValue = () => editorParts().visible;
   // GH #357: while the buffer IS one whole-block code fence the editor presents

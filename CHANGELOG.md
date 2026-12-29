@@ -38,6 +38,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ### Fixed
 
+- **A block's tag-declared properties stay out of the editor.** A block whose tag page declares
+  columns edits its body alone — the tag page's table and the block's own property rows are where
+  a `booking`'s `location::` or an `#expense`'s `amount::` is edited — and the editor decides
+  those keys from the tag page's `tine.fields::`. That read needs the TAG PAGE in the working set,
+  so a tag page that was not loaded read as “declares nothing” and the `key:: value` lines came
+  back as editable text (the `tags::` line stayed hidden, which is what made it look like only
+  the properties had regressed). The editor now asks for the tag pages its tags name — one owned
+  read per existing page, skipped once the store has it — so the hiding works however the graph
+  was opened.
 - A **`ref` column now takes you to the record it names**: a value that resolves through the configured vocabulary (`((block-id))`, ADR 0086) is drawn as a link, and one click follows it — shift/ctrl/meta reach the sidebar, a pane or a new tab through the app's own link gesture — while a double-click still edits the reference. Before, the cell showed the resolved path as plain text, so a trip plan's `expense` column could not reach the expense it stood for.
 - A calendar chip now prints the record's **own clock** — `09:30`, or `14:00 → 11:00` when an end closed it — instead of showing a time only for a record that declared a timezone. A week bar's own position named its hour, but a **month cell** has no hour lines at all, and a multi-day `start::`/`end::` record is drawn in the all-day band: an itinerary's times were therefore nowhere to be read, so a hotel showed as a three-day run with its check-in and check-out unsaid. An all-day record still prints no clock — it names none, and none is invented for it.
 - Clicking a day or a block on a journal day's **Week** or **Month** face now takes you to that journal day: the day opens on its **Day** face with the block scrolled to and flashed, exactly as the SCHEDULED/DEADLINE chips already did. Before, the click changed the page but left the view on the Month/Week face it was clicked from, so the same grid was redrawn around the new day and the block was nowhere in sight — it looked like the click did nothing. This applied to a chip on another day's row and to a day number alike. A chip whose block lives on an ordinary page still opens that page (ADR [0091](docs/adr/0091-the-journal-is-the-time-block.md)).
