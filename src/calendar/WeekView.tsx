@@ -1,6 +1,7 @@
 import { For, Show, createMemo, type JSX } from "solid-js";
 import { t } from "../i18n";
 import { CalendarItem } from "./CalendarItem";
+import { CalendarPreview } from "./CalendarPreview";
 import { OPEN_ITEM_MINUTES, bandEvents, deadlineFlags, dueOnly, timedLanes, type CalendarEvent, type TimedLane } from "./collector";
 import { deadlineUrgency, type DeadlineUrgency } from "./config";
 import type { DragPlan, Slot } from "./drag";
@@ -222,6 +223,9 @@ export function WeekView(props: {
           )}
         </For>
       </div>
+      {/* The ONE preview for this surface: a chip clips its own children, so the card it triggers
+          is drawn here, beside the chip (`./preview.ts`). */}
+      <CalendarPreview locale={props.locale} />
     </div>
   );
 }

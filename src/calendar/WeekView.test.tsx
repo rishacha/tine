@@ -143,6 +143,66 @@ it("bands an all-day item and a span, and keeps them off the hour lines", () => 
   expect(column(root, "2026-12-16").querySelector("[data-calendar-item='m']")).not.toBeNull();
   dispose();
 });
+it("lays a record out as a CARD — clock line, wrapping heading line, tag line", () => {
+  const { root, dispose } = mount([
+    event("stay", "Ginger Mysuru", "2026-12-15", { time: "14:00", end: "2026-12-17", endTime: "11:00", tag: "booking" }),
+  ]);
+  const chip = column(root, "2026-12-15").querySelector("[data-calendar-item='stay']") as HTMLElement;
+  // The item is the preview's own shape: its own line per fact, so nothing has to be clamped away.
+  const lines = [...chip.children].map((el) => el.className);
+  expect(lines).toEqual(["calendar-item-time", "calendar-item-title", "calendar-item-tag"]);
+  expect(chip.querySelector(".calendar-item-time")!.textContent).toBe("14:00 → 11:00");
+  expect(chip.querySelector(".calendar-item-title")!.textContent).toBe("Ginger Mysuru");
+  dispose();
+});
+
+it("shows a record's own details on hover — heading, FROM and TO, days, tag — and hides them again", () => {
+  const { root, dispose } = mount([
+    event("stay", "Ginger Mysuru", "2026-12-15", { time: "14:00", end: "2026-12-17", endTime: "11:00", tag: "booking" }),
+  ]);
+  const chip = column(root, "2026-12-15").querySelector("[data-calendar-item='stay']") as HTMLElement;
+  // The card leads with the clock, and the hover adds what a cell cannot hold.
+  expect(chip.firstElementChild!.classList.contains("calendar-item-time")).toBe(true);
+  expect(root.querySelector("[data-calendar-preview]")).toBeNull();
+  chip.dispatchEvent(new Event("pointerenter", { bubbles: false, cancelable: true }));
+  const card = root.querySelector("[data-calendar-preview]") as HTMLElement;
+  expect(card).not.toBeNull();
+  expect(card.textContent).toContain("Ginger Mysuru");
+  expect(card.textContent).toContain("14:00 → 11:00");
+  expect(card.textContent).toContain("#booking");
+  // The page the record lives on, and the days a span covers: a preview may say what a chip cannot.
+  expect(card.textContent).toContain("Journal");
+  expect(card.textContent).toContain("Dec");
+  expect(card.hasAttribute("data-calendar-preview")).toBe(true);
+  chip.dispatchEvent(new Event("pointerleave", { bubbles: false, cancelable: true }));
+  expect(root.querySelector("[data-calendar-preview]")).toBeNull();
+  dispose();
+});
+
+it("prints a timed record's own clock — a bar's position never names an hour", () => {
+  const { root, dispose } = mount([
+    event("m", "Standup", "2026-12-16", { time: "09:30", endTime: "09:45", end: "2026-12-16" }),
+    event("stay", "Ginger Mysuru", "2026-12-15", { time: "14:00", end: "2026-12-17", endTime: "11:00" }),
+    event("d", "Birthday", "2026-12-16"),
+  ]);
+  expect(column(root, "2026-12-16").querySelector("[data-calendar-item='m']")!.textContent).toContain("09:30 → 09:45");
+  // A stay's own ends are ON the hour grid — check-in from 14:00, check-out to 11:00 — and each
+  // bar names the stay's clock. The day it merely covers keeps the all-day band's run of days.
+  expect(column(root, "2026-12-15").querySelector("[data-calendar-item='stay']")!.textContent).toContain("14:00 → 11:00");
+  expect(column(root, "2026-12-17").querySelector("[data-calendar-item='stay']")!.textContent).toContain("14:00 → 11:00");
+  expect(column(root, "2026-12-16").querySelector("[data-calendar-item='stay']")).toBeNull();
+  expect(bandDay(root, "2026-12-16").querySelector("[data-calendar-item='stay']")!.textContent).toContain("14:00 → 11:00");
+  // A segment is not the record's own day, so its drag is withheld — a move there would rewrite
+  // the record's start date instead of the end the bar stands for. The band chip still drags.
+  expect(column(root, "2026-12-15").querySelector("[data-calendar-item='stay']")!.classList.contains("calendar-item-grabbable")).toBe(false);
+  expect(column(root, "2026-12-17").querySelector("[data-calendar-item='stay']")!.classList.contains("calendar-item-grabbable")).toBe(false);
+  expect(bandDay(root, "2026-12-16").querySelector("[data-calendar-item='stay']")!.classList.contains("calendar-item-grabbable")).toBe(true);
+  // An all-day record names no clock, so none is invented for it.
+  expect(bandDay(root, "2026-12-16").querySelector("[data-calendar-item='d']")!.textContent).not.toMatch(/\d\d:\d\d/);
+  dispose();
+});
+
+
 
 it("flags a deadline on its due day, which need not be the item's own day", () => {
   const { root, dispose } = mount([event("t", "File taxes", "2026-12-14", { time: "09:30", deadline: "2026-12-18" })]);

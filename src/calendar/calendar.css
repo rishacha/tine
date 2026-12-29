@@ -117,7 +117,11 @@
   min-width: 0;
 }
 
-/* The chip carries the block's own words: the marker, then the title, and nothing else. */
+/* The item carries the block's own words as a CARD — the clock on its own line, the heading
+   (with its marker) wrapping beneath it, then the tag — so what a record says is READ rather than
+   ellipsized. Nothing is clamped: a month cell grows to fit its day. A bar on an hour line is the
+   one exception (its height is the duration it records), so it clips and `min-height` guarantees
+   a sliver still shows its clock and heading; the hover preview carries the whole record. */
 .calendar-item {
   display: block;
   width: 100%;
@@ -131,11 +135,72 @@
   font: inherit;
   font-size: 11px;
   line-height: 1.35;
-  padding: 0 3px;
+  padding: 1px 3px 2px;
   text-align: left;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+
+/* The record behind a chip, on hover or focus (`./preview.ts` + `./CalendarPreview.tsx`): the chip
+   itself can only carry a clamped two lines, so the heading, the FROM and TO clock, a span's days
+   and the tag are read here. It is a PREVIEW, not a control — it takes no pointer events of its
+   own, so the chip under it stays the click and drag target — and the calendar SURFACE draws it,
+   because a chip clips its own children. */
+.calendar-preview {
+  position: fixed;
+  z-index: 40;
+  max-width: 280px;
+  padding: 5px 7px;
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--tine-tag-color, var(--border-color));
+  border-radius: 5px;
+  background: var(--bg-primary);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 22%);
+  color: var(--text-primary);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}
+
+.calendar-preview-head {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-weight: 600;
+}
+
+.calendar-preview-title {
+  overflow-wrap: anywhere;
+}
+
+.calendar-preview-times {
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-preview-days,
+.calendar-preview-meta {
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.calendar-preview-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.calendar-preview-tag {
+  color: var(--tine-tag-color, var(--tag-color));
+}
+
+.calendar-preview-page {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .calendar-item:hover {
@@ -148,23 +213,30 @@
    The badge is part of the chip's words, not a second target: the whole chip opens the block
    (§6.4) and a drag across the badge still drags the chip. */
 .calendar-item-tag {
+  display: inline-block;
   border-radius: 3px;
   padding: 0 3px;
-  margin-left: 3px;
+  margin-top: 1px;
   background: var(--bg-primary);
   color: var(--tine-tag-color, var(--tag-color));
 }
 
-/* A ZONED record's clocks on the chip (`09:30 CET → 12:45 EST · 9h15m`): muted, so the record's
-   own words stay the chip's voice, and never wrapped — a month cell truncates it rather than
-   growing the cell. The hour the app's own frame placed the bar at is on its tooltip. */
-.calendar-item-zone {
-  margin-left: 4px;
+/* A ZONED record's clocks, and beside it every other timed record's own clock (`14:00 → 11:00`):
+   its own LINE of the card, muted so the record's words stay the card's voice. It wraps rather
+   than clipping — a zoned range (`09:30 CET → 12:45 EST · 9h15m`) in a month cell is long, and a
+   hidden tail would be the same mistake as a hidden heading. The span is on the card's tooltip. */
+.calendar-item-zone,
+.calendar-item-time {
+  display: block;
   color: var(--text-muted);
   font-size: 0.9em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+
+/* The heading, with the marker it wears, on its own line: the words wrap. */
+.calendar-item-title {
+  display: block;
 }
 
 /* A chip a SCHEDULED/DEADLINE click jumped to (ADR 0091): flash it once so the jump lands ON
@@ -315,8 +387,13 @@
   border-top: 1px solid var(--border-color);
 }
 
+/* A bar on an hour line keeps its duration as its height — that is the one thing a card cannot
+   have — so it clips what does not fit. `min-height` is what keeps a sliver readable: two lines
+   are enough for the clock and the start of the heading, exactly as a real calendar's short
+   events do; the hover preview carries the rest. */
 .calendar-item-timed {
   position: absolute;
+  min-height: 2.7em;
   border-radius: 3px;
   font-size: 10px;
   z-index: 1;

@@ -1,6 +1,7 @@
 import { For, Show, createMemo, type JSX } from "solid-js";
 import { t } from "../i18n";
 import { CalendarItem } from "./CalendarItem";
+import { CalendarPreview } from "./CalendarPreview";
 import { deadlineFlags, dueOnly, eventsByDay, type CalendarEvent } from "./collector";
 import { deadlineUrgency, type DeadlineUrgency } from "./config";
 import { monthSlotAt, type DragPlan, type Slot } from "./drag";
@@ -47,6 +48,10 @@ export function MonthView(props: {
     commit: (event, plan) => props.onGesture(event, plan),
   });
   const itemsOf = (key: DayKey) => byDay().get(key) ?? [];
+  // The items a cell could not draw, named on the count's own hover: the count says how many
+  // are hidden, never WHICH — and a narrow cell is exactly where a reader needs the names.
+  const hiddenTitles = (key: DayKey): string =>
+    itemsOf(key).slice(CHIPS_PER_DAY).map((event) => event.title).join(" · ");
   const flagsOf = (key: DayKey) => deadlineFlags(props.events, key);
   const urgencyOf = (event: CalendarEvent): DeadlineUrgency =>
     event.deadline === null ? "far" : deadlineUrgency(event.deadline, props.today, props.tint);
@@ -127,7 +132,7 @@ export function MonthView(props: {
                 )}
               </For>
               <Show when={itemsOf(cell.key).length > CHIPS_PER_DAY}>
-                <span class="calendar-day-more">
+                <span class="calendar-day-more" title={hiddenTitles(cell.key)}>
                   {t("calendar-more-items", { count: itemsOf(cell.key).length - CHIPS_PER_DAY })}
                 </span>
               </Show>
@@ -135,6 +140,9 @@ export function MonthView(props: {
           </div>
         )}
       </For>
+      {/* The ONE preview for this surface: a chip clips its own children, so the card it triggers
+          is drawn here, beside the chip (`./preview.ts`). */}
+      <CalendarPreview locale={props.locale} />
     </div>
   );
 }

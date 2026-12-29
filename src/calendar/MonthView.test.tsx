@@ -228,3 +228,28 @@ it("offers quick-create when an empty cell is clicked (§3.7)", () => {
   expect(slots).toEqual([{ day: day("2026-12-19"), minutes: null }]);
   dispose();
 });
+
+it("names a chip's whole record on hover, and a capped cell's hidden items on its count", () => {
+  const { root, dispose } = mount([
+    event("b", "BLR → IXE", "2026-12-16", { time: "06:15", tag: "booking" }),
+    event("a", "Trip start", "2026-12-15", { tag: "trip" }),
+    event("c", "Check in", "2026-12-15", { time: "14:00", tag: "booking" }),
+    event("d", "Mysore Palace", "2026-12-15", { time: "10:00", tag: "booking" }),
+    event("e", "Dinner", "2026-12-15", { time: "19:30", tag: "booking" }),
+  ]);
+  // The chip's own words and clock, with the tag named once (it is drawn as its badge).
+  const chip = root.querySelector("[data-calendar-item='b']") as HTMLElement;
+  expect(chip.textContent).toContain("06:15");
+  expect(chip.getAttribute("title")).toBe("BLR → IXE · (06:15) · #booking");
+  // A cell that could not draw everything names what it hid, on the count itself.
+  const more = root.querySelector(".calendar-day-more") as HTMLElement;
+  expect(more.textContent).toContain("1");
+  expect(more.getAttribute("title")).toMatch(/Trip start|Check in|Mysore Palace|Dinner/);
+  // The grid offers the same preview card: a month cell is the narrowest place a chip is read.
+  chip.dispatchEvent(new Event("pointerenter", { bubbles: false, cancelable: true }));
+  expect(root.querySelector("[data-calendar-preview]")!.textContent).toContain("BLR → IXE");
+  chip.dispatchEvent(new Event("pointerleave", { bubbles: false, cancelable: true }));
+  expect(root.querySelector("[data-calendar-preview]")).toBeNull();
+  dispose();
+});
+

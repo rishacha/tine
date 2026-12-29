@@ -2,6 +2,7 @@ import { Show, type JSX } from "solid-js";
 import { tagColor } from "../tagColors";
 import { durationText } from "./dates";
 import { titleWithoutTag, type CalendarEvent } from "./collector";
+import { hideCalendarPreview, showCalendarPreview } from "./preview";
 
 /** One item chip on the calendar (phase 3.4, draggable since 3.8). Its colour is the
  *  block's own `background-color::` when it has one, else its TAG's (ADR 0087) — the same
@@ -9,7 +10,10 @@ import { titleWithoutTag, type CalendarEvent } from "./collector";
  *  block spells is drawn as the tag's BADGE — the tag's colour on the chip's plain surface —
  *  rather than left as the raw `#tag` text, so the tag is read as a tag. Its marker
  *  (TODO/DOING) is drawn as the app's ordinary marker badge, so nothing here invents a new
- *  vocabulary. A span says so with `calendar-item-span`, and the opener is the sheet's own
+ *  vocabulary. A timed record PRINTS its own clock (`09:30`, or `14:00 → 11:00` when an end
+ *  closed it): the bar's position alone never names an hour, and a month cell has no hour
+ *  lines at all, so an itinerary would otherwise show its days and none of its times. A span
+ *  says so with `calendar-item-span`, and the opener is the sheet's own
  *  (`openQueryResult`), so shift/ctrl/meta reach a new tab or the sidebar exactly as they
  *  do from a table row.
  *
@@ -43,9 +47,7 @@ export function CalendarItem(props: {
   const title = () => titleWithoutTag(props.event.title, props.event.tag);
   // The clocks a ZONED record names: each end's time AS RECORDED, with the name its zone has at
   // that instant, and the REAL length between them — what a traveller reads (`09:30 CET →
-  // 12:45 EST · 9h15m`). An unzoned record says nothing here: its time is the app's own clock,
-  // and the chip already sits at that hour. The hour the app's own frame places it at is on the
-  // span's tooltip, so the two readings can never be mistaken for each other.
+  // 12:45 EST · 9h15m`).
   const localTime = () => props.event.localTime ?? props.event.time;
   const localEndTime = () => props.event.localEndTime ?? props.event.endTime;
   const zoneText = (): string | null => {
@@ -62,12 +64,35 @@ export function CalendarItem(props: {
     if (props.event.durationMinutes !== null) parts.push(`· ${durationText(props.event.durationMinutes)}`);
     return parts.join(" ");
   };
-  const zoneTooltip = (): string => {
+  // The record's OWN clock times, printed for EVERY timed item — a bar's position alone never
+  // names an hour, and in a month cell (no hour lines at all) the position says nothing. A stay
+  // or a booking would otherwise show its day and no time; an all-day item stays bare (it names
+  // no clock, so nothing is invented). An unzoned record needs no zone name here: its clock IS
+  // the app's own (`time`/`endTime`), which is the clock the grid is drawn in.
+  const timeText = (): string | null => {
+    if (props.event.zone) return zoneText();
+    const start = props.event.time;
+    if (start === null) return null;
+    const end = props.event.endTime;
+    return end !== null && props.event.endField !== null ? `${start} → ${end}` : start;
+  };
+  const timeTooltip = (): string => {
     const start = props.event.time;
     if (start === null) return props.event.title;
     const end = props.event.endTime;
     const span = end !== null && props.event.endField !== null ? `${start}–${end}` : start;
     return `${props.event.title} (${span})`;
+  };
+  // What the HOVER shows: the chip's words with the tag's text removed (the tag is drawn as its
+  // own badge, so it is named once), its clock, and the tag. A month cell clamps the chip to two
+  // lines and a bar can be a sliver, so the hover is where the whole record is readable whatever
+  // the cell's width — and an all-day record simply has no clock to add.
+  const chipTitle = (): string => {
+    const parts = [title()];
+    const times = timeText();
+    if (times) parts.push(`(${times})`);
+    if (props.event.tag) parts.push(`#${props.event.tag}`);
+    return parts.join(" · ");
   };
   const style = () => ({
     ...(accent() ? { "--tine-tag-color": accent()! } : {}),
@@ -88,7 +113,7 @@ export function CalendarItem(props: {
         "calendar-item-grabbable": props.onGrab !== undefined,
       }}
       style={style()}
-      title={props.event.title}
+      title={chipTitle()}
       data-calendar-item={props.event.id}
       data-calendar-start={props.event.start}
       data-calendar-end={props.event.end}
@@ -96,25 +121,41 @@ export function CalendarItem(props: {
         event.stopPropagation();
         props.onGrab?.(event);
       }}
+      // The details behind the chip: shown while the pointer rests on it or while it has keyboard
+      // focus, so a clamped chip never hides what the record says (and a keyboard reader gets the
+      // same facts). The surface draws the card; the chip only reports where it is.
+      onPointerEnter={(event) => showCalendarPreview(props.event, event.currentTarget as HTMLElement)}
+      onPointerLeave={() => hideCalendarPreview()}
+      onFocus={(event) => showCalendarPreview(props.event, event.currentTarget as HTMLElement)}
+      onBlur={() => hideCalendarPreview()}
       onClick={(event) => {
         event.stopPropagation();
         props.onOpen(props.event, event);
       }}
     >
-      {marker() ? <span class={`block-marker marker-${marker()!.toLowerCase()}`}>{marker()}</span> : null}
-      <span class="calendar-item-title">{title()}</span>
-      <Show when={zoneText()}>
+      {/* The item is a CARD, the same shape as its hover preview: the clock on its own line, the
+          heading (with its marker) wrapping beneath it, then the tag. Each line is a block, so the
+          words wrap instead of being clamped — a month cell grows to fit its day rather than
+          hiding what the record says. A bar on an hour line cannot grow past its duration, so it
+          keeps its height and shows as much of this card as fits (`min-height` gives a sliver its
+          clock and heading); the hover preview carries the whole record. */}
+      <Show when={timeText()}>
         {(text) => (
           <span
-            class="calendar-item-zone"
+            class={props.event.zone ? "calendar-item-zone" : "calendar-item-time"}
             data-calendar-zone={props.event.zone ?? undefined}
-            data-calendar-duration={props.event.durationMinutes ?? undefined}
-            title={zoneTooltip()}
+            data-calendar-time={props.event.zone ? undefined : props.event.time ?? undefined}
+            data-calendar-duration={props.event.zone ? props.event.durationMinutes ?? undefined : undefined}
+            title={timeTooltip()}
           >
             {text()}
           </span>
         )}
       </Show>
+      <span class="calendar-item-title">
+        {marker() ? <span class={`block-marker marker-${marker()!.toLowerCase()}`}>{marker()}</span> : null}
+        {title()}
+      </span>
       <Show when={props.event.tag}>
         {(tag) => <span class="calendar-item-tag" style={tagStyle()} data-calendar-tag={tag()}>{`#${tag()}`}</span>}
       </Show>
