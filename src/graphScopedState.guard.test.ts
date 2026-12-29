@@ -335,7 +335,12 @@ describe("graph-scoped UI state (I-20)", () => {
   it("late route, calendar, session and reference continuations retain their owners", () => {
     const route = readFileSync("src/router.ts", "utf8");
     expect(route).toMatch(/function openPageAtBlock[\s\S]*?const current = \(\) => stillBound\(binding\)[\s\S]*?routeIntentRevision\(\) === intent/);
-    expect(route).toMatch(/const scroller = mainScroller\(\);[\s\S]*?scroller\?\.querySelector/);
+    // The reveal poll (and the scroll it ends in) lives in the outline viewport now — the seam that
+    // owns revealing — so the owner check is pinned where the late continuation actually runs, and
+    // the router is pinned for handing it that owner.
+    expect(route).toMatch(/alive: current/);
+    const viewport = readFileSync("src/outlineViewport.ts", "utf8");
+    expect(viewport).toMatch(/if \(opts\.alive && !opts\.alive\(\)\) return;[\s\S]*?scroller\?\.querySelector|if \(opts\.alive && !opts\.alive\(\)\) return;[\s\S]*?within\?\.querySelector/);
     const calendar = readFileSync("src/components/CalendarJump.tsx", "utf8");
     expect(calendar).toMatch(/rev: changed\("journals"\), epoch: graphEpoch\(\)/);
     expect(calendar).toMatch(/readOwned\(owner, backend\(\)\.journalContentDays\(\)\)/);

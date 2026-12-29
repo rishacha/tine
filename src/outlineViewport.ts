@@ -76,3 +76,39 @@ export function revealOutlineBlock(id: string, within?: Element | null): boolean
   }
   return found;
 }
+
+/** Reveal a block on the page that is already open — the outline's own reveal (a virtualized window
+ *  scrolls to it), then a scroll + flash of the rendered block — and REPORT when the page's current
+ *  view cannot draw it at all. A sheet table renders a row's own cells and nothing of that row's
+ *  children, so a block can be loaded, on this page, and still undrawable there: the caller that can
+ *  show it another way (the router zooms to it) has to be told, instead of polling in silence.
+ *  `scroller` is read on EVERY attempt (the surface may not exist yet when the caller asks),
+ *  `prepare` runs before each attempt (a page still arriving may need its target latched and its
+ *  ancestors unfolded), `wait` bounds the attempts, and `alive` lets the caller drop a stale intent.
+ *  O(1) per attempt. */
+export function revealBlockOrReport(
+  id: string,
+  scroller: () => Element | null,
+  opts: { wait?: number; alive?: () => boolean; prepare?: () => void; onUnreachable: () => void },
+): void {
+  let tries = 0;
+  const attempt = () => {
+    if (opts.alive && !opts.alive()) return;
+    opts.prepare?.();
+    const within = scroller();
+    revealOutlineBlock(id, within);
+    const el = within?.querySelector<HTMLElement>(`.ls-block[data-block-id="${id}"]`);
+    if (el) {
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      el.classList.add("block-flash");
+      setTimeout(() => el.classList.remove("block-flash"), 1200);
+      return;
+    }
+    if (tries++ < (opts.wait ?? 20)) {
+      setTimeout(attempt, 50);
+      return;
+    }
+    opts.onUnreachable();
+  };
+  setTimeout(attempt, 60);
+}

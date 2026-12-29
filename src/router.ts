@@ -1,5 +1,5 @@
 import { t as translate } from "./i18n";
-import { revealOutlineBlock } from "./outlineViewport";
+import { revealBlockOrReport } from "./outlineViewport";
 import { revealCommentMarginFor } from "./commentMargin";
 // Tab-based routing with per-tab navigation history. Each tab holds a back/
 // forward stack of routes; the active tab's current route drives the page view.
@@ -798,6 +798,9 @@ export function createPaneRouter(paneId = "main"): PaneRouter {
       pageKind: target.pageKind,
       ...(target.path ? { path: target.path } : {}),
     }, { navigation: true });
+    // Nothing has to load when the target is the page already open, so a block that page's CURRENT
+    // VIEW cannot draw is knowable almost at once (see the fallback below).
+    const alreadyThere = targetIdentityMatches(route(), target);
     // Pre-latch the target so its body renders eagerly (not as a deferred raw-text
     // placeholder) - a heavy target (table/image) then lands at its true height
     // instead of growing after the scroll. See AstBody / docs/adr (P1 lazy body).
@@ -809,33 +812,29 @@ export function createPaneRouter(paneId = "main"): PaneRouter {
     const openedRoute = route();
     const current = () => stillBound(binding) && activeId() === tabId
       && routeIntentRevision() === intent && sameRoute(route(), openedRoute);
-    // Let the page render, then scroll + briefly highlight the target block.
-    let tries = 0;
-    const tick = () => {
-      if (!current()) return;
+    // The page's outline may never draw this block (a sheet row's child, say). Ask the viewport to
+    // reveal it; when it cannot, ZOOM to it — the one way left to show a block the view does not
+    // draw, so a reference always reaches its record. The route keeps it: Back returns to the table.
+    const zoomUnreachable = (): void => {
       const id = liveId();
-      if (id) {
+      if (!current() || !id || !docNode(id)) return;
+      zoomToBlock({ name: target.name, pageKind: target.pageKind, block: id, ...(target.path ? { path: target.path } : {}) });
+    };
+    revealBlockOrReport(liveId() ?? target.block, mainScroller, {
+      // A page still arriving deserves the wait; one already on screen has nothing to load.
+      wait: alreadyThere ? 3 : 20,
+      alive: current,
+      prepare: () => {
+        const id = liveId();
+        if (!id) return;
         renderedBlocks.add(id);
-        // A collapsed parent renders no children at all, so without this the
-        // query below can never match and the poll times out silently (GH #258).
-        // Inside the poll because the page load is async.
+        // A collapsed parent renders no children at all, so without this the reveal can never
+        // match (GH #258); the page load is async, so it belongs on every attempt.
         expandAncestors(id);
         revealCommentMarginFor(id); // GH #845: a comment link shows a hidden margin
-      }
-      const scroller = mainScroller();
-      if (id) revealOutlineBlock(id, scroller);
-      const el = id
-        ? scroller?.querySelector(`.ls-block[data-block-id="${id}"]`)
-        : null;
-      if (el) {
-        el.scrollIntoView({ block: "center", behavior: "smooth" });
-        el.classList.add("block-flash");
-        setTimeout(() => el.classList.remove("block-flash"), 1200);
-      } else if (tries++ < 20) {
-        setTimeout(tick, 50);
-      }
-    };
-    setTimeout(tick, 60);
+      },
+      onUnreachable: zoomUnreachable,
+    });
   }
 
   function openInNewTab(r: Route, foreground = false) {

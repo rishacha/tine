@@ -39,6 +39,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ### Fixed
 
+- **A reference always reaches its record, even one the current view cannot draw.** A cell that shows
+  a property of the record it names (a booking's `confirmation=text:confirmation`, its
+  `expense=number:amount`), an inline `((id))`, and every **Go to block** action open the record with
+  `openPageAtBlock` — scroll to the block in its page. A block the page's outline does not draw could
+  never appear there, and the poll gave up silently, so clicking the value did nothing: a sheet table
+  renders a row's own cells and nothing of that row's children, and a booking's ticket is exactly
+  such a child. When the page cannot show the block and the store holds it, the click now **zooms to
+  it** — the block opens as its own view, with its own properties — and the route keeps it, so Back
+  returns to the table you clicked from.
 - **A reference cell's tooltip names the record, not its id.** A cell that shows a property of the
   record it names (`expense=number:amount`, `confirmation=text:confirmation`) wore the raw
   `((uuid))` as its tooltip while the cell itself printed the amount or the number. A block this
