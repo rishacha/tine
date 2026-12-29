@@ -46,6 +46,7 @@ sheet-type-enum = choice
 sheet-type-checkbox = checkbox
 sheet-type-list = list
 sheet-type-ref = ref
+sheet-type-geo = location
 sheet-type-builtin = builtin
 sheet-type-marker = marker
 sheet-type-priority = priority

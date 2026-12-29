@@ -2,7 +2,7 @@
 
 Date: 2026-12-29 · Scope: namespaced tags (`#trip/india`), read from this tree at commit
 `7b1ce2f6c`. Status: **proposal**. Nothing here changes Tine's behaviour; the decision it asks
-for is **ADR 0098** (see [Where this is decided](#where-this-is-decided)).
+for is **ADR 0099** (see [Where this is decided](#where-this-is-decided)).
 
 A hierarchy is what makes a tag a *place* rather than a label: `#trip/india/2026` says where a
 record belongs as well as what it is. Tine already stores a slash in a name safely, already treats
@@ -75,7 +75,7 @@ is allowed to assume.
 - **D4 — Saved queries keep their meaning; a new predicate reads the subtree.** `(tag "trip")` stays
   an **exact** match, because a query a person saved must not silently start returning more. The
   subtree is a second, explicit predicate — `(tag-namespace "trip")`, mirroring `(namespace x)` for
-  pages (final spelling in ADR 0098) — and the tag page's own view uses it.
+  pages (final spelling in ADR 0099) — and the tag page's own view uses it.
 - **D5 — Inheritance is nearest-ancestor-wins, and the OWNER is named.** A field, its default and
   its colour come from the nearest tag in the chain that declares them; the panel, the tag page's
   rows and every chip keep naming the tag that DECLARES it (ADR 0093's rule, extended from "the
@@ -140,6 +140,6 @@ query returns, and nothing before Phase 3 changes what a tag declares.
 
 ## Where this is decided
 
-**ADR 0098 — "A namespaced tag implies its ancestors"** should record D1–D9 before Phase 1, with
+**ADR 0099 — "A namespaced tag implies its ancestors"** should record D1–D9 before Phase 1, with
 this file then demoted to a status log (the way `lifeos-status.md` follows `lifeos.md`).
 

@@ -73,6 +73,7 @@ sheet-type-checkbox = 复选框
 sheet-type-list = 列表
 
 sheet-type-ref = 引用
+sheet-type-geo = 位置
 
 sheet-type-builtin = 内置
 

@@ -340,6 +340,16 @@ coordinates, no lock-in.
   a declaration: those rows are drawn in the substrate's own accent (italic), an undeclared one edged
   dashed like every other offer, and the row's **+** declares it for that tag — only a declared field
   is ever given to a record or takes a starting value.
+- **A place on a map (ADR 0098)** — a record says where it is with a `location::` value: a WGS84
+  coordinate pair (`location:: 12.9716, 77.5946`), optionally with the words a person calls it
+  (`… @ Mysuru Palace`). The block's own property row then offers a small **OpenStreetMap square**
+  on hover, and **`{{map}}`** embeds the same square in the block — reading the block's own
+  `location::` when the macro names no place, so a trip's blocks show where they are without
+  repeating a coordinate. A sheet column **declared `geo`** (`tine.fields:: location=geo`) shows the
+  place as its own column, with the same square on hover. The square is OSM's raster tiles, drawn
+  with no map library and no key, with the attribution OSM asks for and a link to the same place;
+  when the tiles cannot be fetched (offline, a blocked network) the square says so and shows the
+  coordinates instead of a blank map, and a place name is never guessed.
 - **A tag added from the panel is a property (ADR 0094)** — the block's `Tags` row (click the
   chips, or **+**) suggests the graph's tags: one the graph uses, one typed in this session, or a
   page that declares itself a tag (a `tine.fields::` schema, `tine.tag-table:: true`) — so a tag

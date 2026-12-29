@@ -290,10 +290,11 @@ describe("the tag's properties are editable under the title", () => {
       keyInput.dispatchEvent(new Event("input", { bubbles: true }));
       await Promise.resolve();
       // The type list is the column editor's, because a property of a tag IS a field of its class:
-      // the choice type — the enum this page had no way to declare — is offered here too.
+      // the choice type — the enum this page had no way to declare — is offered here too, and so
+      // is `geo` (a place, ADR 0098), whose label is what a column is called.
       const type = root.querySelector<HTMLSelectElement>(".tag-page-prop-add select")!;
       expect([...type.options].map((option) => option.textContent)).toEqual([
-        "Page property", "text", "number", "date", "datetime", "checkbox", "list", "ref", "choice",
+        "Page property", "text", "number", "date", "datetime", "checkbox", "list", "ref", "location", "choice",
       ]);
       type.value = "enum";
       type.dispatchEvent(new Event("change", { bubbles: true }));

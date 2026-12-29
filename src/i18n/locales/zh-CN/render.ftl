@@ -58,3 +58,5 @@ render-couldn-t-find-the-pdf-for-this-highlight = 找不到此高亮对应的 PD
 render-couldn-t-open-the-pdf-for-this-highlight = 无法打开此高亮对应的 PDF
 
 render-embed = 嵌入
+render-map-tiles-unavailable = 地图瓦片不可用（可能离线），改为显示该地点
+render-map-open-in-openstreetmap = 在 OpenStreetMap 中打开

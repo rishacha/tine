@@ -1,0 +1,119 @@
+/* The map square (ADR 0098): a fixed box of OpenStreetMap tiles with the place marked at
+   its centre, and the attribution the tile server's policy asks for. The mosaic is
+   positioned by `map/geo.ts` — one place is one pixel position at any zoom — so the
+   marker is a plain centre mark rather than a guess. */
+.map-square {
+  position: relative;
+  width: var(--map-size, 180px);
+  height: var(--map-size, 180px);
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-tertiary);
+  /* A map square is a READER, not a control: it must never eat the hover or the click of
+     the value it describes. A macro embed opts in (`interactive`). */
+  pointer-events: none;
+}
+
+.map-square-interactive {
+  pointer-events: auto;
+}
+
+.map-square-tiles {
+  position: absolute;
+  inset: 0;
+}
+
+.map-square-tile {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+  user-select: none;
+}
+
+.map-square-marker {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--accent, #c0392b);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 45%);
+}
+
+.map-square-attribution {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 82%);
+  color: #333;
+  font-size: 9px;
+  text-decoration: none;
+}
+
+/* The honest state: the tiles could not be fetched (offline, or a refusing network), so
+   the square states the place and the way to see it instead of showing a blank map. */
+.map-square-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 8px;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.map-square-offline {
+  pointer-events: auto;
+}
+
+.map-square-fallback-point {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.map-square-fallback-open {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* The square a `{{map}}` block embeds: it belongs to the block's own column, so it takes
+   the outline's width and never bleeds into the pane. */
+.map-embed {
+  margin: 4px 0 2px;
+}
+
+/* The square a value shows on hover or focus, placed beside the value it describes. */
+.map-hover {
+  position: fixed;
+  z-index: 40;
+  padding: 3px;
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  background: var(--bg-primary);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 22%);
+  pointer-events: none;
+}
+
+.map-hover .map-square {
+  border: none;
+}
+
+.map-hover-label {
+  max-width: var(--map-size, 180px);
+  padding: 0 2px 2px;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

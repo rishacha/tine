@@ -14,6 +14,7 @@ export type FieldType =
   | "checkbox"
   | "list"
   | "ref"
+  | "geo"
   | { enum: readonly string[] }
   | "builtin";
 export interface FieldSpec {
@@ -81,7 +82,7 @@ export function serializeTableColumnWidths(widths: ReadonlyMap<string, number>):
     .map(([key, width]) => `${key}=${width}`).join(";");
 }
 export const SHEET_BUILTIN_FIELDS = ["state", "priority", "scheduled", "deadline", "tags", "page"] as const;
-export const SCHEMA_PROP_TYPES = ["text", "number", "date", "datetime", "checkbox", "list", "ref"] as const;
+export const SCHEMA_PROP_TYPES = ["text", "number", "date", "datetime", "checkbox", "list", "ref", "geo"] as const;
 
 /** The label of a declared field type, for the field menus and the property panel: one
  *  source, so a column is not called "Date and time" in one place and "datetime" in
@@ -95,6 +96,9 @@ export function fieldTypeLabel(type: FieldType): UiText {
     case "checkbox": return msg("sheet-type-checkbox");
     case "list": return msg("sheet-type-list");
     case "ref": return msg("sheet-type-ref");
+    // A place: `location:: 12.9716, 77.5946` — the column offers the map square for it
+    // on hover, and the value keeps the text a person wrote (ADR 0098).
+    case "geo": return msg("sheet-type-geo");
     default: return msg("sheet-type-text");
   }
 }

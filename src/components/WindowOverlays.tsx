@@ -15,6 +15,7 @@ import { ShareDialog } from "./ShareDialog";
 import { QuickShareDialog } from "./QuickShareDialog";
 import { GraphNamePrompt } from "./GraphNamePrompt";
 import { CommentNamePrompt } from "./CommentNamePrompt";
+import { MapHoverCard } from "./MapHoverCard";
 import { FailureBoundary } from "./FailureBoundary";
 import { DrawerBackground } from "./MobileDrawerShell";
 import { queryExportRequest, settingsOpen } from "../ui";
@@ -47,6 +48,10 @@ export function WindowOverlays(props: {
         <FailureBoundary region="The context menu"><ContextMenu /></FailureBoundary>
         <FailureBoundary region="The date picker"><DatePicker /></FailureBoundary>
         <FailureBoundary region="The formula editor"><FormulaEditor /></FailureBoundary>
+        {/* The map square a value offers on hover (ADR 0098): ONE card for the window, because
+            it describes whichever value the pointer is on, and a card per surface would draw
+            several at once. */}
+        <FailureBoundary region="The map"><MapHoverCard /></FailureBoundary>
       </Show>
       {props.keyboardToolbar}
       <Show when={here()}>

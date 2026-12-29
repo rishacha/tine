@@ -2513,6 +2513,8 @@ export interface MessageArgs {
   "render-image-preview-unavailable": {};
   "render-image-removed-from-this-block-but-its-file-couldn-t-be-moved-to-the-trash": { "detail": string | number };
   "render-image-removed-from-this-block-the-file-stays-in-assets-because-it-is-still-used-elsewhere": {};
+  "render-map-open-in-openstreetmap": {};
+  "render-map-tiles-unavailable": {};
   "render-more-blocks": { "count": string | number };
   "render-more-blocks-exact": { "count": string | number };
   "render-move-to-the-trash-and-remove-it-from-this-block-it-stays-recoverable-in-logseq-tine-trash": { "name": string | number };
@@ -3130,6 +3132,7 @@ export interface MessageArgs {
   "sheet-type-date": {};
   "sheet-type-datetime": {};
   "sheet-type-enum": {};
+  "sheet-type-geo": {};
   "sheet-type-list": {};
   "sheet-type-marker": {};
   "sheet-type-number": {};

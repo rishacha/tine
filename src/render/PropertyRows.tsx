@@ -10,6 +10,9 @@ import { node as docNode } from "../document";
 import { parseIsoDateLike } from "../sheet/typed";
 import { openDatePicker } from "../ui";
 import { t } from "../i18n";
+import { parseGeoValue } from "../map/geo";
+import { isLocationKey } from "../map/place";
+import { hideMapHover, showMapHover } from "../map/hover";
 
 // OG block.cljs property-cp/properties-cp: a linked key and one row per key.
 // Duplicate values collapse in file order (last wins), as extract-properties.
@@ -40,6 +43,10 @@ export function PropertyRows(props: {
    *  calendar-and-clock picker (the one the sheet and the panel use). The badge itself is
    *  a LINK to that day, so the two gestures never collide. */
   const isTimeValue = (value: string): boolean => parseIsoDateLike(value) !== null;
+  /** A `location::` value NAMES a place, so its row offers the map square on hover (ADR 0098).
+   *  Every other key keeps exactly the row it had — the key is the contract, never a guess at
+   *  whether some prose happens to look like a coordinate. */
+  const placeOf = (key: string, value: string) => (isLocationKey(key) ? parseGeoValue(value) : null);
   const openTimePicker = (key: string, value: string, e: MouseEvent): void => {
     const parts = parseIsoDateLike(value);
     if (!parts || !props.blockId) return;
@@ -63,6 +70,8 @@ export function PropertyRows(props: {
           class="prop-value block-property-val"
           classList={{ "prop-editable": !!props.onEditValue }}
           onClick={props.onEditValue ? (e: MouseEvent) => { e.stopPropagation(); props.onEditValue?.(key, value, e); } : undefined}
+          onPointerEnter={(e) => { const place = placeOf(key, value); if (place) showMapHover(place, e.currentTarget as HTMLElement); }}
+          onPointerLeave={() => hideMapHover()}
         ><PagePropertyValue propertyKey={key} value={value} format={props.format} blockId={props.blockId} macroExpansion={props.macroExpansion} />
         {/* Only a writable row gets an editor: a published export, an embed and the
             reference panel pass no `onEditValue` and keep their markup unchanged. */}

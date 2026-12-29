@@ -28,6 +28,7 @@ import type { PageKind } from "../types";
 import { timestampText } from "./renderedText";
 import { EmojiText } from "./emoji";
 import { renderRawHtml, renderSanitizedHtml } from "./rawHtml";
+import { MapMacro } from "./MapMacro";
 export { renderRawHtml, renderSanitizedHtml } from "./rawHtml";
 import { linkPageKind, resolvedTarget } from "../pageIndex";
 import { tagColorStyle } from "../tagColors";
@@ -108,6 +109,8 @@ function renderMacroBody(raw: string, blockId?: string, userArgs?: string[], raw
     const root = body.replace(/^namespace\s+/i, "").trim();
     if (root) return <NamespaceMacro root={root} />;
   }
+  // `{{map}}` (ADR 0098): the block's own `location::`, or a pair written in the macro.
+  if (/^map\b/i.test(body)) return <MapMacro body={body} blockId={blockId} />;
   const um = /^(\S+)\s*([\s\S]*)$/.exec(body);
   const userMacros = graphMeta()?.macros;
   if (um && userMacros && Object.prototype.hasOwnProperty.call(userMacros, um[1])) {

@@ -3,6 +3,7 @@ import { isFormulaField, isTagsFieldId, type FieldId, type FieldValue } from "./
 import { formulaValueText } from "./formulaEval";
 import type { FormulaValue } from "./formula";
 import { parseIsoDateLike } from "./typed";
+import { formatGeoPoint, parseGeoValue } from "../map/geo";
 import { t } from "../i18n";
 import { parseBlockRefValue, type RefResolution } from "../vocab/refValue";
 
@@ -87,6 +88,14 @@ function propCellView(type: FieldType | undefined, value: FieldValue, resolveRef
       return { k: "inline", text: raw };
     }
     if (/^\[\[[^\]\n\r]+\]\]$/.test(raw)) return { k: "inline", text: raw };
+  }
+  if (type === "geo") {
+    // A place cell shows its LABEL when the value carries one (`… @ Mysuru Palace`),
+    // because that is what the person called it, and the bare pair otherwise. It is a
+    // `plain` view: the map square is the cell renderer's own affordance (ADR 0098), so
+    // nothing here reaches for a tile or a component.
+    const place = parseGeoValue(raw);
+    if (place) return { k: "plain", text: place.label ?? formatGeoPoint(place.point) };
   }
   return { k: "inline", text: value.text };
 }

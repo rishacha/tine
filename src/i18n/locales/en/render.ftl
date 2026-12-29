@@ -30,3 +30,5 @@ render-click-to-go-to-the-block-shift-click-sidebar-right-click-for-more = Click
 render-couldn-t-find-the-pdf-for-this-highlight = Couldn't find the PDF for this highlight
 render-couldn-t-open-the-pdf-for-this-highlight = Couldn't open the PDF for this highlight
 render-embed = embed
+render-map-tiles-unavailable = Map tiles are unavailable (offline) — the place is shown instead
+render-map-open-in-openstreetmap = Open in OpenStreetMap

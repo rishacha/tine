@@ -14,6 +14,8 @@ import { DateChip } from "./DateChip";
 import { isRecordKey } from "../render/recordKeys";
 import { openPage } from "../router";
 import { linkPageKind } from "../pageIndex";
+import { parseGeoValue } from "../map/geo";
+import { hideMapHover, showMapHover } from "../map/hover";
 
 /** Render one field value in its declared presentation; read-only and O(value length).
  *  WHAT to show is `cellView` (shared with the static export); this only draws it. */
@@ -29,6 +31,10 @@ export function FieldValueView(props: {
   onControlClick?: (e: MouseEvent) => void;
 }): JSX.Element {
   const view = createMemo(() => cellView(props.field, props.fieldType, props.value, props.formulaValue, props.resolveRef));
+  /** The place a geo-typed cell names, or null: only a column DECLARED `geo` gets the map
+   *  square, so a bare coordinate pair in a text column stays text (ADR 0098). */
+  const geoPlace = () =>
+    props.fieldType === "geo" ? parseGeoValue(props.value?.raw ?? props.value?.text ?? "") : null;
   const stopControlDoubleClick = (e: MouseEvent) => {
     if (!props.onControlClick) return;
     e.preventDefault();
@@ -149,7 +155,19 @@ export function FieldValueView(props: {
       <Match when={is("plain")}>
         {(v) => (v().note
           ? <span class="sheet-skip">{v().text}{v().note}</span>
-          : <>{v().text}</>)}
+          : <Show when={geoPlace()} fallback={<>{v().text}</>}>
+              {/* A geo-typed value IS a place, so its cell offers the map square on hover —
+                  the same affordance the block's own `location::` row gives (ADR 0098), with
+                  the cell's text untouched. The square itself is the app's ONE hover card. */}
+              {(place) => (
+                <span
+                  class="sheet-geo-value"
+                  data-map-value
+                  onPointerEnter={(e) => showMapHover(place(), e.currentTarget as HTMLElement)}
+                  onPointerLeave={() => hideMapHover()}
+                >{v().text}</span>
+              )}
+            </Show>)}
       </Match>
       <Match when={is("inline")}>
         {(v) => (
