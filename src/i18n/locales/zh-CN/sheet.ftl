@@ -195,6 +195,7 @@ property-editor-could-not-save = 无法保存该属性
 property-view-table = 表格
 property-view-grid = 网格
 property-view-board = 看板
+property-view-map = 地图
 
 # A tag page IS a database (ADR 0087) …
 tag-page-columns-add = 添加列

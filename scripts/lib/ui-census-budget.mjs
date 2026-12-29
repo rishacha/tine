@@ -35,7 +35,7 @@ export const SURFACES = Object.freeze({
   "commands.registry.editor": { env: "desktop", budget: 26, what: "editor-scope command ids", source: "commandDefaults() rows with scope \"editor\"" },
   "commands.palette": { env: "desktop", budget: 76, what: "built-in rows in the command palette (plugin rows excluded)", source: "paletteCommands() minus plugin: ids; a registry command with paletteHidden stays out of it" },
   "keys.builtin": { env: "desktop", budget: 23, what: "non-remappable builtin key rows (documentation only)", source: "src/keybindings.ts BUILTIN_KEYS" },
-  "slash.menu": { env: "desktop", budget: 53, what: "slash-menu rows", source: "src/editor/autocomplete.ts COMMANDS (COMMAND_DEFINITIONS)" },
+  "slash.menu": { env: "desktop", budget: 54, what: "slash-menu rows", source: "src/editor/autocomplete.ts COMMANDS (COMMAND_DEFINITIONS)" },
   "angle.menu": { env: "desktop", budget: 16, what: "`<` block-menu rows", source: "src/editor/autocomplete.ts ADVANCED_BLOCK_COMMANDS" },
 
   // --- Settings ---------------------------------------------------------------
@@ -60,7 +60,7 @@ export const SURFACES = Object.freeze({
   "menu.block.colors": { env: "desktop", budget: 8, what: "background-colour swatches in the block menu", source: "ContextMenu ctx-color buttons" },
   "menu.block.headings": { env: "desktop", budget: 8, what: "heading buttons in the block menu", source: "ContextMenu ctx-h buttons" },
   "menu.block.full": { env: "desktop", budget: 21, what: "text rows, block bullet menu with every conditional row present", source: "ContextMenu on a block with children, a template property, a trailing pipe table and selected rendered words" },
-  "menu.block.full.nested": { env: "desktop", budget: 3, what: "submenu entries inside the full block menu (Show children as)", source: "ContextMenu .ctx-submenu-menu rows of the full block" },
+  "menu.block.full.nested": { env: "desktop", budget: 4, what: "submenu entries inside the full block menu (Show children as)", source: "ContextMenu .ctx-submenu-menu rows of the full block" },
   "menu.block.multi": { env: "desktop", budget: 16, what: "text rows, block menu on a two-block selection", source: "ContextMenu with two plain blocks selected" },
   "menu.block.readonly": { env: "desktop", budget: 6, what: "text rows, block menu on a block of a read-only page", source: "ContextMenu on a read-only page" },
   "menu.page.link": { env: "desktop", budget: 14, what: "rows, page menu from a link, sidebar row or title (no file actions)", source: "ContextMenu page kind, fileActions false, icon set so Remove page icon is present" },
@@ -88,7 +88,7 @@ export const SURFACES = Object.freeze({
   "mobile.bottomBar": { env: "mobile", budget: 4, what: "buttons in the bottom navigation row (Navigation buttons at the bottom on)", source: "App .mobile-navigation-toolbar" },
   "mobile.menu.block.plain": mobileMenu("block.plain", 17), // +1 Open in new tab, D-20261018-W1; +2 copy rows out of Copy as, GH #725
   "mobile.menu.block.full": mobileMenu("block.full", 21), // +1 Open in new tab, D-20261018-W1; +2 copy rows out of Copy as, GH #725
-  "mobile.menu.block.full.nested": mobileMenu("block.full.nested", 3), // Copy as left the block menu, GH #725
+  "mobile.menu.block.full.nested": mobileMenu("block.full.nested", 4), // Copy as left the block menu, GH #725; +1 for Map in Show children as (ADR 0102)
   "mobile.menu.block.multi": mobileMenu("block.multi", 16), // +1 Open in new tab, D-20261018-W1; +2 copy rows out of Copy as, GH #725
   "mobile.menu.block.readonly": mobileMenu("block.readonly", 6), // +1 Open in new tab, D-20261018-W1
   "mobile.menu.page.link": mobileMenu("page.link", 12), // +1 Open in new tab, D-20261018-W1

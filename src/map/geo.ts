@@ -98,6 +98,16 @@ export interface MapSquarePlan {
   marker: { left: number; top: number };
 }
 
+/** What a rectangular viewport draws: the same tiles and marker as a square, but the width and
+ *  height are independent, so a PANE (a map view, not a card) is a plan too. */
+export interface MapRectPlan {
+  zoom: number;
+  width: number;
+  height: number;
+  tiles: MapTile[];
+  marker: { left: number; top: number };
+}
+
 /** A tile server's own zoom range. O(1). */
 function clampZoom(zoom: number): number {
   if (!Number.isFinite(zoom)) return DEFAULT_ZOOM;
@@ -109,24 +119,49 @@ export function tileUrl(z: number, x: number, y: number): string {
   return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 }
 
-/** The tiles a square of `size` px needs to show `point` at `zoom`, placed so the point
- *  is exactly at the square's centre — one place is one pixel position, whatever the
- *  zoom, which is why the marker can be a plain centre mark. A longitude wraps around the
- *  world (those tiles exist); a latitude does not, so a place near a pole shows blank
- *  rather than a wrong row. At most nine tiles for a square under 512 px. O(tiles). */
-export function tileSquare(point: GeoPoint, size: number, zoom = DEFAULT_ZOOM): MapSquarePlan {
+/** A longitude wrapped into ±180 (the range a place value admits): a point dragged past the
+ *  antimeridian lands on the other side rather than at an impossible coordinate. O(1). */
+function wrapLng(lng: number): number {
+  return ((lng + 180) % 360 + 360) % 360 - 180;
+}
+
+/** A point's pixel position in the WHOLE world at `zoom`, in the server's own Web Mercator —
+ *  the ONE place this projection is written, so every surface (a square, a pane, a pin) agrees
+ *  where a place is. O(1). */
+export function projectPoint(point: GeoPoint, zoom: number): { x: number; y: number } {
+  const world = 2 ** clampZoom(zoom) * TILE_PX;
+  const x = ((point.lng + 180) / 360) * world;
+  const sin = Math.sin((point.lat * Math.PI) / 180);
+  const y = (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * world;
+  return { x, y };
+}
+
+/** The place at a world-pixel position — {@link projectPoint}'s inverse. A latitude past
+ *  Mercator's own limit clamps to the last row (a drag over the pole stays on the map instead of
+ *  going NaN), and a longitude wraps. O(1). */
+export function unprojectPoint(x: number, y: number, zoom: number): GeoPoint {
+  const world = 2 ** clampZoom(zoom) * TILE_PX;
+  const lng = wrapLng((x / world) * 360 - 180);
+  const n = Math.PI - (2 * Math.PI * y) / world;
+  const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+  return { lat: Math.max(-MAX_LAT, Math.min(MAX_LAT, lat)), lng };
+}
+
+/** The tiles a `width`×`height` viewport needs to show `point` at `zoom`, placed so the point
+ *  is exactly at the viewport's centre — one place is one pixel position, whatever the zoom,
+ *  which is why a marker can be a plain centre mark (or, in a pane, an offset from the centre).
+ *  A longitude wraps around the world (those tiles exist); a latitude does not, so a place near
+ *  a pole shows blank rather than a wrong row. O(tiles). */
+export function tileRect(point: GeoPoint, width: number, height: number, zoom = DEFAULT_ZOOM): MapRectPlan {
   const z = clampZoom(zoom);
   const world = 2 ** z;
-  // The point's pixel position in the whole world, in the server's own Mercator.
-  const px = ((point.lng + 180) / 360) * world * TILE_PX;
-  const sin = Math.sin((point.lat * Math.PI) / 180);
-  const py = (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * world * TILE_PX;
-  const originX = px - size / 2;
-  const originY = py - size / 2;
+  const { x: px, y: py } = projectPoint(point, z);
+  const originX = px - width / 2;
+  const originY = py - height / 2;
   const firstX = Math.floor(originX / TILE_PX);
   const firstY = Math.floor(originY / TILE_PX);
-  const lastX = Math.floor((originX + size - 1) / TILE_PX);
-  const lastY = Math.floor((originY + size - 1) / TILE_PX);
+  const lastX = Math.floor((originX + width - 1) / TILE_PX);
+  const lastY = Math.floor((originY + height - 1) / TILE_PX);
   const tiles: MapTile[] = [];
   for (let y = firstY; y <= lastY; y += 1) {
     if (y < 0 || y >= world) continue;
@@ -142,6 +177,13 @@ export function tileSquare(point: GeoPoint, size: number, zoom = DEFAULT_ZOOM): 
       });
     }
   }
-  return { zoom: z, size, tiles, marker: { left: size / 2, top: size / 2 } };
+  return { zoom: z, width, height, tiles, marker: { left: width / 2, top: height / 2 } };
+}
+
+/** The tiles a square of `size` px needs — {@link tileRect} with one edge, kept for the card and
+ *  the macro embed, whose shape has always been a square. O(tiles). */
+export function tileSquare(point: GeoPoint, size: number, zoom = DEFAULT_ZOOM): MapSquarePlan {
+  const rect = tileRect(point, size, size, zoom);
+  return { zoom: rect.zoom, size, tiles: rect.tiles, marker: rect.marker };
 }
 

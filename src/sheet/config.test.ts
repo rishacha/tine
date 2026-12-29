@@ -55,6 +55,10 @@ describe("sheetConfig", () => {
     expect(cfg.header).toBe(true);
   });
 
+  it("reads the map view, like every other view kind", () => {
+    expect(sheetConfig([["tine.view", "map"]]).view).toBe("map");
+  });
+
   it("degrades unknown view values to plain outline", () => {
     expect(sheetConfig([["tine.view", "calendar"]]).view).toBe(null);
     expect(sheetConfig([["tine.view", "list"]]).view).toBe(null);

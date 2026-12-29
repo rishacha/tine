@@ -376,6 +376,18 @@ coordinates, no lock-in.
   with its marker at the value), the same column reads as the settled amount once it is done. A
   record outside the loaded working set — an expense homed on another day — still shows its amount:
   the cell resolves it through the same batched path an inline `((id))` uses.
+- **A map view aggregates places (ADR 0102)** — `tine.view:: map` (also `/map`, or the block menu's
+  **Show children as → Map**) draws the block's rows as one pannable, zoomable OpenStreetMap pane:
+  every child that names a place is a pin — its own `location::` pair, or the pair of the **place
+  page** its value names (`location:: [[Fort Kochi]]`), so a trip's bookings are all pins at once —
+  and a click on a pin opens the record that owns it. A **search box** finds a place by name (OSM's
+  geocoder, the one request beyond the tiles) and centres on it; on a writable page, clicking the
+  pane or picking a result **marks the place** by writing a new child's `location::` (a searched
+  name lands beside the pair as its `@label`), one undo step through the guarded property path.
+  Tiles that do not arrive state the coordinates and the link to the same place instead of a blank
+  grid, and a failed search says so rather than showing an empty list. It is the same tiles and the
+  same projection as the square — no map library, no key — so a table for the plan, a calendar for
+  the when, and a map for the where read together.
 - **A tag added from the panel is a property (ADR 0094)** — the block's `Tags` row (click the
   chips, or **+**) suggests the graph's tags: one the graph uses, one typed in this session, or a
   page that declares itself a tag (a `tine.fields::` schema, `tine.tag-table:: true`) — so a tag
@@ -393,8 +405,8 @@ coordinates, no lock-in.
   line** — the same `#name` chip an inline `#tag` is, in the tag page's colour, click to open it —
   rather than a `tags: A, B` row. An inline `#tag` already in a file still reads and renders as a
   tag everywhere, and only you remove it (the × in the Tags row, or editing the text).
-- **Slash commands** — `/grid`, `/table`, and `/board` convert the current block
-  into the corresponding sheet face.
+- **Slash commands** — `/grid`, `/table`, `/board`, and `/map` convert the current block
+  into the corresponding sheet face (a table, a grid, a board, or a map of its rows' places).
 - **Safety** — every grid gesture is a single undo step, and grid pages are
   byte-exact round-trip tested (md and org).
 

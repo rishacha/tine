@@ -14,6 +14,7 @@ context-menu-child-view = { $active ->
     }{ $view ->
         [grid] Grid
         [table] Table
+        [map] Map
        *[outline] Outline
     }
 context-menu-delete-page-label =

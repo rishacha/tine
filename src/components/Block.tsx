@@ -159,17 +159,14 @@ import { appendSheetCellChild, structuralSheetPasteNode } from "../sheet/mutatio
 import { cutTriggerText, writeTagPropertyDelta } from "../sheet/fields";
 import { cellBlockId, cellOwner, cellSurfaceKey, selectCellAfterEdit, moveCellAfterEdit, selectTopRowSeamAfterEdit } from "../sheet/selection";
 import { forbidsEditEntry } from "../editor/editTargets";
-import { SheetGrid } from "./SheetGrid";
-import { SheetTable } from "./SheetTable";
 import { blockPropertiesChrome } from "./BlockPropertiesChrome";
 import { ownsViewConfig } from "./BlockProperties";
 import { editorIsUniline as bufferIsUniline } from "./blockEditorText";
 import { type AcItem } from "./blockAcItem";
 import { createPageOrTagItem, pageOrTagItem } from "./blockAcItems";
 import { SHEET_CELL_BLOCKED_EDITOR_COMMANDS } from "./sheetCellCommands";
-import { SheetBoard } from "./SheetBoard";
+import { SheetChildView, isChildSheetView } from "./SheetChildView";
 import { blockDtoExternalId } from "../blockIdentity";
-import { SheetContainer } from "./SheetContainer";
 import { ownsBlockContextMenu, shouldOpenBlockContextMenu } from "../contextMenuPolicy";
 import { followBlockSwipe } from "./blockSwipeWiring";
 import { bindRowHost, bindRowPosition, type RowHost } from "./block/embedRowHost";
@@ -186,7 +183,7 @@ import { commentEditorHide, commentFacts, marginNavigation, marginOutline } from
 import { loadTagSchemaPages, tagColumnHide } from "../editor/tagColumnHide";
 import { BlockRefCountBadge } from "./BlockRefCountBadge";
 import { documentHasFocus, documentOf, isElementTag, listen, newResizeObserver, nextFrame, onEachWindow, requestFrame, viewportOf, windowOf } from "../windowRealm";
-type SheetSlashView = "grid" | "table" | "board";
+type SheetSlashView = "grid" | "table" | "board" | "map";
 
 export function applySheetViewSlashAction(id: string, view: SheetSlashView): string | null {
   const node = docNode(id);
@@ -518,31 +515,19 @@ export function Block(props: { id: string; hideRefCount?: boolean; forceExpanded
       </Show>
 
       {chrome.panel()}
-      <Show when={(bulletless() || props.forceExpanded || !collapsed()) && (hasChildren() || sheet().view === "grid" || sheet().view === "table" || sheet().view === "board")}>
-        <Switch>
-          {/* `tine.fit:: true` keeps a child-backed view under its block: no breakout, so a wide table scrolls inside the indent instead of using the pane's free space. */}
-          <Match when={sheet().view === "grid"}>
-            <SheetContainer allowBreakout={!sheet().fit}>
-              <SheetGrid id={props.id} />
-            </SheetContainer>
-          </Match>
-          <Match when={sheet().view === "table"}>
-            <SheetContainer allowBreakout={!sheet().fit}>
-              <SheetTable ownerId={props.id} rowSource="children" />
-            </SheetContainer>
-          </Match>
-          <Match when={sheet().view === "board"}>
-            <SheetContainer allowBreakout={!sheet().fit}>
-              <SheetBoard ownerId={props.id} rowSource="children" groupBy={sheet().groupBy} />
-            </SheetContainer>
-          </Match>
-          <Match when={true}>
+      <Show when={(bulletless() || props.forceExpanded || !collapsed()) && (hasChildren() || isChildSheetView(sheet().view))}>
+        <Switch
+          fallback={
             <div class="block-children-container">
               <CollapseAllBorder id={props.id} readOnly={readOnly()} surface={viewCollapseSurface()} />
               <div class="block-children">
                 <For {...blockListProps(outlineChildren)} />
               </div>
             </div>
+          }
+        >
+          <Match when={isChildSheetView(sheet().view)}>
+            <SheetChildView id={props.id} view={sheet().view} fit={sheet().fit} groupBy={sheet().groupBy} />
           </Match>
         </Switch>
       </Show>
@@ -1826,8 +1811,9 @@ export function Editor(props: { id: string; propertySession?: ReturnType<typeof 
       }
       case "sheet-grid":
       case "sheet-table":
-      case "sheet-board": {
-        const view = item.action === "sheet-grid" ? "grid" : item.action === "sheet-table" ? "table" : "board";
+      case "sheet-board":
+      case "sheet-map": {
+        const view = item.action === "sheet-grid" ? "grid" : item.action === "sheet-table" ? "table" : item.action === "sheet-map" ? "map" : "board";
         replaceTrigger("");
         closeAc();
         applySheetViewSlashAction(props.id, view);

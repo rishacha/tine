@@ -87,6 +87,8 @@ editor-completion-table = 表格
 
 editor-completion-board = 看板
 
+editor-completion-map = 地图
+
 editor-completion-heading-auto = 标题（自动）
 
 editor-completion-heading-1 = 标题 1

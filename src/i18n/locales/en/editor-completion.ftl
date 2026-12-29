@@ -49,6 +49,7 @@ editor-completion-deadline = Deadline
 editor-completion-grid = Grid
 editor-completion-table = Table
 editor-completion-board = Board
+editor-completion-map = Map
 editor-completion-heading-auto = Heading (Auto)
 editor-completion-heading-1 = Heading 1
 editor-completion-heading-2 = Heading 2

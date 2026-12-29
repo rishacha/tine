@@ -10,6 +10,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ### Added
 
+- **A map view aggregates the places of a record** — `tine.view:: map` (or `/map`, or the block
+  menu's **Show children as → Map**) draws one pannable, zoomable pane of OpenStreetMap tiles with
+  a clickable marker for every child that names a place: its own `location::` pair, or the pair of
+  the **place page** its value names (`location:: [[Fort Kochi]]`), so a trip's bookings are all
+  pins at once. Clicking a marker opens the record that owns it; the pane pans by dragging and
+  zooms with its own controls. A **search box** finds a place by name (OpenStreetMap's geocoder —
+  the one request the view makes beyond the tiles) and centres on it, and on a writable page
+  **clicking the pane or picking a result marks the place**: a new child carrying `location::`,
+  one undo step, through the same guarded property path every other edit uses (a searched name is
+  written beside the pair as the value's own `@label`). Tiles that do not arrive state the centre's
+  coordinates and the link to the same place instead of a blank grid, and a failed search says so
+  rather than showing an empty list. The pane is the read-only square scaled up — the same
+  projection (`map/geo.ts`), the same `<img>`-only tiles, no map library and no key — with the
+  projection's inverse and the pane arithmetic in `map/viewport.ts`, pure and unit-tested
+  (ADR 0102).
 - **A column can show a property of the record its value points at.** `tine.fields::` now takes
   `<type>:<property>` — `planned=number:amount` shows the amount of the expense a booking plans
   with, `actual=number:amount` the one that was paid — and a column declared `geo` whose value
@@ -39,6 +54,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ### Fixed
 
+- **The map view's pins, tiles and clicks now agree on one frame.** Four defects, all of which made
+  a place look like it was somewhere else: (1) every pan or zoom frame tore down and re-fetched
+  **all** the tile images (`<For>` was fed fresh objects each frame), so the visible map could lag
+  behind the centre a click was measured against — the tiles are now keyed by their own `z/x/y` and
+  only moved; (2) the opening view was framed for the 640×420 pre-measurement fallback, so the map
+  opened at the wrong zoom — it now re-frames until the reader takes over; (3) a press on a pin
+  swallowed the pan gesture, so the map could not be dragged from a marker; (4) the click was
+  measured against the pane's `clientWidth` (layout px) while the pointer's coordinates are viewport
+  px — identical with no scale, divergent under one — so the pick now converts by the element's own
+  rect. A `{{map}}`-style square was never affected.
 - **A reference always reaches its record, even one the current view cannot draw.** A cell that shows
   a property of the record it names (a booking's `confirmation=text:confirmation`, its
   `expense=number:amount`), an inline `((id))`, and every **Go to block** action open the record with

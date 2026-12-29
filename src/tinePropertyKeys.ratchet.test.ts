@@ -35,6 +35,11 @@ const OG_OWNED: Record<string, string> = {
   // so Tine reads and writes exactly it (src/tagColors.ts, the tag page's colour row) rather
   // than coining `tine.color` beside it and disagreeing with a graph that has the real one.
   color: "the tag page's declared colour, ADR 0087 — the graph's own key, not a Tine-coined one",
+  // ADR 0098/0101: `location::` is the documented spelling of a place — the GRAPH's own key, the
+  // one a person types, copies and pastes. A map view that marks a chosen place writes exactly
+  // that key (src/components/SheetMap.tsx), never a `tine.location` beside it that no reader of
+  // the value would find.
+  location: "a place's own key, ADR 0098/0101 — the graph's key, not a Tine-coined one",
   "query-properties": "OG query table columns, built-in `query-properties`",
   "logseq.order-list-type": "OG numbered lists, handler/editor.cljs",
   "hl-page": "OG PDF highlight, extensions/pdf (pdf/assets.cljs)",

@@ -48,7 +48,7 @@ describe("the property editor", () => {
     );
     try {
       await Promise.resolve();
-      expect(viewLabels()).toEqual(["Table", "Grid", "Board"]);
+      expect(viewLabels()).toEqual(["Table", "Grid", "Board", "Map"]);
       click([...document.body.querySelectorAll(".property-editor-view")].find((el) => el.textContent === "Board")!);
       await Promise.resolve();
       expect((blockProperty("b", "tine.view") ?? "").trim()).toBe("board");

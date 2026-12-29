@@ -5,7 +5,7 @@ import { decodeAggregateSegment, isAggregateFn, type AggregateFn } from "./aggre
 import type { FieldId } from "./fields";
 import { decodeFormulaExpr } from "./formula";
 
-export type SheetView = "table" | "grid" | "board";
+export type SheetView = "table" | "grid" | "board" | "map";
 /** The scalar types a column may declare. */
 export type PropType = (typeof SCHEMA_PROP_TYPES)[number];
 /** A column that SHOWS a property of the record its value points at (ADR 0099): the schema spells
@@ -51,7 +51,7 @@ export interface SheetConfig {
   fit: boolean;
 }
 
-const VIEWS = new Set<SheetView>(["table", "grid", "board"]);
+const VIEWS = new Set<SheetView>(["table", "grid", "board", "map"]);
 /** The view kinds in menu order (the same set the parser accepts), for the
  *  property editor's `tine.view` dropdown. Derived from VIEWS so the list and
  *  the accepted values can never drift apart. */

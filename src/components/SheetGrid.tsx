@@ -43,6 +43,7 @@ import { Editor, SurfaceContext } from "./Block";
 import { Rendered, detectMacro } from "./Rendered";
 import { SheetTable } from "./SheetTable";
 import { SheetBoard } from "./SheetBoard";
+import { SheetMap } from "./SheetMap";
 import { SheetAggregateFooterCell, useSheetFooterCorner } from "./SheetAggregateFooter";
 import { SheetContainerOverlayContext } from "./SheetContainerOverlay";
 import { isElementNode, isKeyboardEventValue, requestFrame, windowOf } from "../windowRealm";
@@ -872,7 +873,7 @@ function SheetBlock(props: {
               </Show>
             </div>
           </div>
-          <Show when={children().length > 0 || config()?.view === "grid" || config()?.view === "table" || config()?.view === "board"}>
+          <Show when={children().length > 0 || config()?.view === "grid" || config()?.view === "table" || config()?.view === "board" || config()?.view === "map"}>
             <SheetContainerOverlayContext.Provider value={null}>
               <Switch>
                 <Match when={config()?.view === "grid"}>
@@ -883,6 +884,9 @@ function SheetBlock(props: {
                 </Match>
                 <Match when={config()?.view === "board"}>
                   <SheetBoard ownerId={props.id} rowSource="children" groupBy={config()?.groupBy} />
+                </Match>
+                <Match when={config()?.view === "map"}>
+                  <SheetMap ownerId={props.id} />
                 </Match>
                 <Match when={true}>
                   <SheetOutline ids={children()} depth={props.depth} cell={props.cell} />

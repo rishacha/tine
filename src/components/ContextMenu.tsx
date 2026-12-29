@@ -321,11 +321,11 @@ function ActionMenu(props: { items: readonly ContextMenuAction[]; close: () => v
  *  BlockMenu and the in-sheet SheetCellMenu so both entry points behave identically. */
 function ShowChildrenAsSubmenu(props: { id: string; close: () => void }): JSX.Element {
   const view = () => blockProperty(props.id, "tine.view") ?? "outline";
-  const setView = (next: "outline" | "grid" | "table") => {
+  const setView = (next: "outline" | "grid" | "table" | "map") => {
     setBlockProperty(props.id, "tine.view", next === "outline" ? null : next);
     props.close();
   };
-  const label = (view: "outline" | "grid" | "table", active: boolean) => t("context-menu-child-view", { view, active: active ? "yes" : "no" });
+  const label = (view: "outline" | "grid" | "table" | "map", active: boolean) => t("context-menu-child-view", { view, active: active ? "yes" : "no" });
   return (
     <div class="ctx-item ctx-submenu">
       <span>{t("context-menu-ui-show-children-as")}</span>
@@ -333,6 +333,7 @@ function ShowChildrenAsSubmenu(props: { id: string; close: () => void }): JSX.El
         <div class="ctx-item" onClick={() => setView("outline")}>{label("outline", view() === "outline")}</div>
         <div class="ctx-item" onClick={() => setView("grid")}>{label("grid", view() === "grid")}</div>
         <div class="ctx-item" onClick={() => setView("table")}>{label("table", view() === "table")}</div>
+        <div class="ctx-item" onClick={() => setView("map")}>{label("map", view() === "map")}</div>
       </div>
     </div>
   );

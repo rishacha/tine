@@ -918,6 +918,7 @@ export interface MessageArgs {
   "editor-completion-link": {};
   "editor-completion-lua": {};
   "editor-completion-makefile": {};
+  "editor-completion-map": {};
   "editor-completion-markdown": {};
   "editor-completion-math-block": {};
   "editor-completion-note": {};
@@ -1812,6 +1813,7 @@ export interface MessageArgs {
   "property-type-remove-declaration": {};
   "property-view-board": {};
   "property-view-grid": {};
+  "property-view-map": {};
   "property-view-table": {};
   "query-anchor-label": { "anchor": string | number };
   "query-anchor-switch": { "anchor": string | number; "count": string | number; "hasNames": number; "names": string | number; "total": string | number };
@@ -2516,6 +2518,12 @@ export interface MessageArgs {
   "render-map-attribution": {};
   "render-map-open-in-openstreetmap": {};
   "render-map-tiles-unavailable": {};
+  "render-map-view-no-results": {};
+  "render-map-view-pick-hint": {};
+  "render-map-view-search-failed": {};
+  "render-map-view-search-placeholder": {};
+  "render-map-view-zoom-in": {};
+  "render-map-view-zoom-out": {};
   "render-more-blocks": { "count": string | number };
   "render-more-blocks-exact": { "count": string | number };
   "render-move-to-the-trash-and-remove-it-from-this-block-it-stays-recoverable-in-logseq-tine-trash": { "name": string | number };

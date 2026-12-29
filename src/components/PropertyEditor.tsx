@@ -29,6 +29,7 @@ export const TINE_PROPERTY_KEYS: readonly string[] = [
 export function viewLabel(view: string): string {
   if (view === "table") return t("property-view-table");
   if (view === "grid") return t("property-view-grid");
+  if (view === "map") return t("property-view-map");
   return t("property-view-board");
 }
 

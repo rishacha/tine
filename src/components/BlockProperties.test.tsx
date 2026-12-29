@@ -151,7 +151,7 @@ it("shows the block's properties as controls: tine.view as a dropdown", async ()
     // they are chips here rather than the raw `tags::` line.
     expect(keys).toEqual(["Tags", "tine.view", "tine.fields", "tine.vocabulary"]);
     // The view is a real dropdown, showing the current choice.
-    expect(viewOptions()).toEqual(["Table", "Grid", "Board"]);
+    expect(viewOptions()).toEqual(["Table", "Grid", "Board", "Map"]);
     expect(viewSelect().value).toBe("table");
     // The schema and the vocabulary are editable rows, seeded with their values.
     const inputs = [...panel()!.querySelectorAll<HTMLInputElement>(".block-properties-input")];

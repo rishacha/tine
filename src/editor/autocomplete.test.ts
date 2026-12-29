@@ -461,9 +461,11 @@ describe("filterCommands", () => {
   const mergedRanking = (query: string): string[] => {
     const showAllTemplates = !!query && "template".startsWith(query.toLowerCase());
     return [
-      // The fixture predates this deliberately additive command; keep using it
-      // to freeze all of the old command/template rankings.
-      ...COMMANDS.filter((command) => command.label !== "Heading (Auto)" && command.label !== "Embed Youtube timestamp" && command.label !== "That day" && !["Tomorrow", "Yesterday", "Date picker"].includes(command.label)).map((command) => ({
+      // The fixture predates these deliberately additive commands; keep using it
+      // to freeze all of the old command/template rankings. (Map, ADR 0102, is the
+      // newest: it is a `/` command like Grid/Table/Board, so it is excluded here
+      // and checked by the bare-slash group-order test below instead.)
+      ...COMMANDS.filter((command) => command.label !== "Heading (Auto)" && command.label !== "Embed Youtube timestamp" && command.label !== "That day" && command.label !== "Map" && !["Tomorrow", "Yesterday", "Date picker"].includes(command.label)).map((command) => ({
         label: command.label,
         score: commandScore(query, command),
         index: command.matchTieOrder,
@@ -538,7 +540,7 @@ describe("filterCommands", () => {
       "Page reference", "Link", "Upload an asset", "Voice recording", "Draw.io diagram",
       "Heading (Auto)", "Heading 1", "Heading 2", "Heading 3", "Heading 4", "Today", "Tomorrow", "Yesterday", "Date picker", "That day", "Current time",
       "TODO", "DOING", "LATER", "NOW", "DONE", "WAITING", "WAIT", "IN-PROGRESS", "CANCELED", "Scheduled", "Deadline",
-      "Priority A", "Priority B", "Priority C", "Grid", "Table", "Board", "Code block", "Calculator", "Quote",
+      "Priority A", "Priority B", "Priority C", "Grid", "Table", "Board", "Map", "Code block", "Calculator", "Quote",
       "Admonition: note", "Admonition: tip", "Admonition: important", "Admonition: warning", "Admonition: caution",
       "Divider", "Query", "Embed", "Embed Youtube timestamp", "Math block", "Page properties",
       "Template var: today", "Template var: yesterday", "Template var: tomorrow", "Template var: current page", "Template var: time", "Template var: date…",

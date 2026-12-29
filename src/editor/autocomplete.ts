@@ -55,6 +55,7 @@ const UI_MESSAGES = {
   "editor-completion-grid": msg("editor-completion-grid"),
   "editor-completion-table": msg("editor-completion-table"),
   "editor-completion-board": msg("editor-completion-board"),
+  "editor-completion-map": msg("editor-completion-map"),
   "editor-completion-heading-auto": msg("editor-completion-heading-auto"),
   "editor-completion-heading-1": msg("editor-completion-heading-1"),
   "editor-completion-heading-2": msg("editor-completion-heading-2"),
@@ -578,6 +579,7 @@ export type CommandAction =
   | "sheet-grid"
   | "sheet-table"
   | "sheet-board"
+  | "sheet-map"
   | "priority-a"
   | "priority-b"
   | "priority-c"
@@ -636,6 +638,7 @@ const COMMAND_DEFINITIONS: readonly CommandDefinition[] = [
   // "Kanban" alias: the fuzzy matcher scores label + key, so /kanban (and /kan)
   // surfaces the Board command even though its display name stays "Board".
   { matchLabel: "Board", labelMessage: UI_MESSAGES["editor-completion-board"], action: "sheet-board", key: "Kanban" },
+  { matchLabel: "Map", labelMessage: UI_MESSAGES["editor-completion-map"], action: "sheet-map" },
   { matchLabel: "Heading (Auto)", labelMessage: UI_MESSAGES["editor-completion-heading-auto"], action: "heading-auto" },
   { matchLabel: "Heading 1", labelMessage: UI_MESSAGES["editor-completion-heading-1"], action: "heading-1" },
   { matchLabel: "Heading 2", labelMessage: UI_MESSAGES["editor-completion-heading-2"], action: "heading-2" },
@@ -691,7 +694,7 @@ const BARE_ORDER = new Map<string, number>([
   "Today", "Tomorrow", "Yesterday", "Date picker", "That day", "Current time",
   "TODO", "DOING", "LATER", "NOW", "DONE", "WAITING", "WAIT", "IN-PROGRESS", "CANCELED", "Scheduled", "Deadline",
   "Priority A", "Priority B", "Priority C",
-  "Grid", "Table", "Board",
+  "Grid", "Table", "Board", "Map",
   "Code block", "Calculator", "Quote",
   "Admonition: note", "Admonition: tip", "Admonition: important", "Admonition: warning", "Admonition: caution",
   "Divider", "Query", "Embed", "Embed Youtube timestamp", "Math block", "Page properties",

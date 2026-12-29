@@ -384,7 +384,7 @@ export function blockIsOpaqueSheetView(id: string | undefined): boolean {
   if (!entry || entry.format !== format) {
     const isOpaque = createRoot(() => createMemo(() => {
       const view = sheetConfigFromRaw(n.raw, format).view;
-      return view === "grid" || view === "table" || view === "board";
+      return view === "grid" || view === "table" || view === "board" || view === "map";
     }));
     entry = { format, isOpaque };
     opaqueSheetMemo.set(n, entry);

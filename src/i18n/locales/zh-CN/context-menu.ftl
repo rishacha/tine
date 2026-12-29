@@ -13,6 +13,7 @@ context-menu-child-view = { $active ->
     }{ $view ->
     [grid] 网格
     [table] 表格
+    [map] 地图
    *[outline] 大纲
     }
 

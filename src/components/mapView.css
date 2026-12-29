@@ -1,0 +1,240 @@
+/* The interactive map view (ADR 0102): a pane of OpenStreetMap tiles with a clickable marker per
+   place, a search box, zoom controls and the attribution the tile server's policy asks for. It is
+   the read-only square (`mapSquare.css`) grown into a surface — the tiles are plain `<img>`s placed
+   by `map/geo.ts`, so nothing here draws a map itself, it only frames one. */
+/* The pane's height comes from HERE (or `--map-height` when the caller names one) and never from a
+   measurement of the pane itself. Writing the measured height back would loop: `box-sizing:
+   border-box` (app.css) and this 1px border make the content box 2px shorter than the element, so
+   each write shrinks the pane and re-fires its ResizeObserver — the endless
+   "ResizeObserver loop completed with undelivered notifications" the map view shipped with. */
+.map-view {
+  position: relative;
+  width: 100%;
+  height: var(--map-height, 420px);
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-tertiary);
+}
+
+.map-view-surface {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+.map-view-surface:active {
+  cursor: grabbing;
+}
+
+.map-view-tiles {
+  position: absolute;
+  inset: 0;
+}
+
+.map-view-tile {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+  user-select: none;
+}
+
+/* A place: a marker button anchored at its projected pixel, drawn upward so the dot sits ON the
+   point. `translate(-50%, -50%)` centres the hit area on the place, not its corner. */
+.map-view-pin {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.map-view-pin-dot {
+  display: block;
+  width: 13px;
+  height: 13px;
+  margin: 0 auto;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--accent, #c0392b);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 45%);
+}
+
+.map-view-pin:hover .map-view-pin-dot,
+.map-view-pin:focus-visible .map-view-pin-dot {
+  background: var(--text-primary);
+  outline: none;
+}
+
+/* The place just chosen (a click, or a picked search result): a ring, so it reads as "you are
+   here" without being mistaken for a saved pin. */
+.map-view-candidate {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--accent, #c0392b);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 40%);
+  pointer-events: none;
+}
+
+.map-view-controls {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.map-view-zoom {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.map-view-zoom:hover {
+  background: var(--bg-secondary);
+}
+
+.map-view-search {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: min(280px, 60%);
+}
+
+.map-view-search-input {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.map-view-results {
+  max-height: 220px;
+  margin: 4px 0 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 22%);
+  list-style: none;
+}
+
+.map-view-result {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-view-result:hover {
+  background: var(--bg-secondary);
+}
+
+.map-view-result-name {
+  font-size: 12px;
+}
+
+.map-view-result-address {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.map-view-search-note {
+  padding: 4px 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.map-view-search-error {
+  color: var(--accent, #c0392b);
+}
+
+.map-view-pick {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 88%);
+  color: #333;
+  font-size: 11px;
+}
+
+.map-view-pick-point {
+  font-variant-numeric: tabular-nums;
+}
+
+.map-view-pick-hint {
+  color: #555;
+}
+
+.map-view-attribution {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 82%);
+  color: #333;
+  font-size: 9px;
+  text-decoration: none;
+}
+
+/* The honest state: the tiles could not be fetched, so the pane states the place and the way to
+   see it instead of showing a blank grid. */
+.map-view-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 16px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.map-view-fallback-point {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.map-view-fallback-open {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.map-view-offline .map-view-surface {
+  cursor: default;
+}

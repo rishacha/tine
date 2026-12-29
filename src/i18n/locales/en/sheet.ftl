@@ -171,6 +171,7 @@ property-editor-could-not-save = Could not save the property
 property-view-table = Table
 property-view-grid = Grid
 property-view-board = Board
+property-view-map = Map
 
 # A tag page IS a database (ADR 0087), so what it is and what its columns are must be visible
 # — never hidden behind a right-click. These label the tag page's own column editor.

@@ -57,6 +57,11 @@ journey (`scripts/e2e-*.mjs`), not here.
 
 ## Raised budgets
 
+- 2026-12-30, the map view (ADR 0102): `slash.menu` 53→54 for the **Map** command (`/map` makes
+  the block a map view, beside Grid/Table/Board) and `menu.block.full.nested` 3→4 (and its mobile
+  twin `mobile.menu.block.full.nested` 3→4) for **Map** in the block menu's **Show children as**
+  submenu. Both are the same view choice the `tine.view` dropdown already offers; the view itself
+  lives in `src/components/MapView.tsx` and adds no other surface (no topbar control, no setting).
 - 2026-12-08, the built-in agent chat window (Martin, 2026-12-08 — his request that the
   agent be usable from the app, ADR 0081 Phase 1 Slice 2): `settings.tabs` 10→11 for
   **Settings → Agent** (the OpenRouter key, the on/off flag and the model; the key is
