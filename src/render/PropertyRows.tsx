@@ -1,4 +1,4 @@
-import { For, Show, createMemo, type JSX } from "solid-js";
+import { For, Show, createEffect, createMemo, type JSX } from "solid-js";
 import type { Format } from "./ast";
 import { PropertyKey } from "./PropertyKey";
 import { PagePropertyValue } from "../components/PagePropertyValue";
@@ -10,8 +10,10 @@ import { node as docNode } from "../document";
 import { parseIsoDateLike } from "../sheet/typed";
 import { openDatePicker } from "../ui";
 import { t } from "../i18n";
-import { parseGeoValue } from "../map/geo";
-import { isLocationKey } from "../map/place";
+import { parseGeoValue, type GeoValue } from "../map/geo";
+import { isLocationKey, pageLocation } from "../map/place";
+import { ensurePlacePages } from "../map/placePages";
+import { pageNameOf } from "../sheet/shown";
 import { hideMapHover, showMapHover } from "../map/hover";
 
 // OG block.cljs property-cp/properties-cp: a linked key and one row per key.
@@ -45,8 +47,19 @@ export function PropertyRows(props: {
   const isTimeValue = (value: string): boolean => parseIsoDateLike(value) !== null;
   /** A `location::` value NAMES a place, so its row offers the map square on hover (ADR 0098).
    *  Every other key keeps exactly the row it had — the key is the contract, never a guess at
-   *  whether some prose happens to look like a coordinate. */
-  const placeOf = (key: string, value: string) => (isLocationKey(key) ? parseGeoValue(value) : null);
+   *  whether some prose happens to look like a coordinate. A place is a PAGE (ADR 0098/0099): a
+   *  pair IS a place, and a page link names the page that owns one, so the row reads that page's
+   *  own `location::` through the same contract — and asks for the page when it is not loaded, so
+   *  a `location:: [[Fort Kochi]]` still offers the square instead of nothing. */
+  const placeOf = (key: string, value: string): GeoValue | null => {
+    if (!isLocationKey(key)) return null;
+    return parseGeoValue(value) ?? pageLocation(pageNameOf(value));
+  };
+  createEffect(() => {
+    const named = visible().filter(([key, value]) => isLocationKey(key) && !parseGeoValue(value))
+      .map(([, value]) => pageNameOf(value)).filter((name): name is string => !!name);
+    if (named.length) void ensurePlacePages(named);
+  });
   const openTimePicker = (key: string, value: string, e: MouseEvent): void => {
     const parts = parseIsoDateLike(value);
     if (!parts || !props.blockId) return;

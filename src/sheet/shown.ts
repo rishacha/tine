@@ -16,7 +16,7 @@
 import { blockProperty, node as docNode, pageByName, readPageProperty } from "../document";
 import { parseGeoValue, type GeoValue } from "../map/geo";
 import { LOCATION_KEYS } from "../map/place";
-import { parseBlockRefValue } from "../vocab/refValue";
+import { parseBlockRefValue, parsePageRefValue } from "../vocab/refValue";
 import { isShowsProperty, type FieldType } from "./config";
 import type { FieldValue } from "./fields";
 
@@ -25,13 +25,11 @@ export type RefTarget =
   | { kind: "block"; id: string }
   | { kind: "page"; page: string };
 
-/** A value that is exactly one page link. */
-const PAGE_LINK = /^\[\[([^\]\n\r]+)\]\]$/;
-
-/** What a value points at: a block reference to a block this store has loaded, or a page link to
- *  a page it has loaded. Null in every other case — a plain value, a malformed token, or a target
- *  this store cannot see — because "cannot say" must never become a claim (ADR 0086). A caller
- *  that can ask someone else (the cell's own batched resolver) does so itself. O(1). */
+/** What a value points at: a block reference to a block this store has loaded, or a page link to a
+ *  page it has loaded. Null in every other case — a plain value, a malformed token, or a target this
+ *  store cannot see — because "cannot say" must never become a claim (ADR 0086). A caller that can
+ *  ask someone else (the cell's batched resolver, or `map/placePages` for a place page) does so
+ *  itself. O(1). */
 export function refTargetOf(raw: string | null | undefined): RefTarget | null {
   const id = blockRefIdOf(raw);
   if (id) return docNode(id) ? { kind: "block", id } : null;
@@ -70,7 +68,7 @@ export function blockRefIdOf(raw: string | null | undefined): string | null {
 
 /** The page a value names (`[[Page]]`), whether or not this store has the page. O(value). */
 export function pageNameOf(raw: string | null | undefined): string | null {
-  return raw ? (PAGE_LINK.exec(raw.trim())?.[1]?.trim() ?? null) : null;
+  return parsePageRefValue(raw);
 }
 
 /** One property of a resolved DTO — the same one-hop read as {@link readTargetProperty}, for a

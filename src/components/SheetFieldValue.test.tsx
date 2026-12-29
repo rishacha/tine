@@ -226,6 +226,46 @@ it("re-asks for a reference the graph epoch retired, instead of freezing the raw
   }
 });
 
+// A place IS a page (ADR 0098/0099): the page owns the coordinates and carries a `{{map}}` block,
+// and a record names it (`location:: [[Fort Kochi]]`). The NAME is the value's own words, so the
+// cell reads as the place — and is the link to that page — before the page is anywhere near the
+// working set; the cell asks for the page so the square can follow its own `location::`.
+it("names and follows a place page the store has not loaded, and asks for it", async () => {
+  load();
+  const page = {
+    name: "Fort Kochi",
+    kind: "page" as const,
+    title: "Fort Kochi",
+    id: "pages/Fort Kochi.md",
+    pre_block: "icon:: 📍\ncolor:: teal\nlocation:: 9.9658, 76.2421 @ Fort Kochi",
+    blocks: [{ id: "fort-map", raw: "{{map}}", collapsed: false, children: [] }],
+    format: "md" as const,
+  };
+  const read = vi.spyOn(backend(), "getPage").mockResolvedValue(page);
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => (
+    <FieldValueView field="prop:location" fieldType="geo" value={{ raw: "[[Fort Kochi]]", text: "[[Fort Kochi]]" }} page="South India trip" />
+  ), root);
+  try {
+    // Before any read: the place's name, as the link to the page that owns it.
+    const link = root.querySelector<HTMLElement>(".sheet-ref-link")!;
+    expect(link.textContent).toBe("Fort Kochi");
+    expect(link.dataset.sheetRefLink).toBe("Fort Kochi");
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(openedPage.openPage).toHaveBeenCalledTimes(1);
+    expect(openedPage.openPage.mock.calls[0][0]).toBe("Fort Kochi");
+    // The cell asked for that page, so the pair it declares arrives and the square can be drawn.
+    await vi.waitFor(() => expect(read).toHaveBeenCalledWith("Fort Kochi", "page"));
+    await vi.waitFor(() => expect(root.querySelector(".sheet-geo-value")).not.toBeNull());
+    const cell = root.querySelector<HTMLElement>(".sheet-geo-value")!;
+    cell.dispatchEvent(new Event("pointerenter"));
+    expect(mapHover()?.place).toEqual({ point: { lat: 9.9658, lng: 76.2421 }, label: "Fort Kochi" });
+  } finally {
+    dispose();
+  }
+});
+
 // A record the store does NOT hold — an expense homed on another day, a place block on a page
 // nobody opened — is answered by the app's batched resolver, the same one an inline `((id))` uses
 // (GH #708). The column still SHOWS the property it declares, and still IS the link to the record.

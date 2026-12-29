@@ -340,13 +340,18 @@ coordinates, no lock-in.
   a declaration: those rows are drawn in the substrate's own accent (italic), an undeclared one edged
   dashed like every other offer, and the row's **+** declares it for that tag — only a declared field
   is ever given to a record or takes a starting value.
-- **A place on a map (ADR 0098)** — a record says where it is with a `location::` value: a WGS84
-  coordinate pair (`location:: 12.9716, 77.5946`), optionally with the words a person calls it
-  (`… @ Mysuru Palace`). The block's own property row then offers a small **OpenStreetMap square**
-  on hover, and **`{{map}}`** embeds the same square in the block — reading the block's own
-  `location::` when the macro names no place, so a trip's blocks show where they are without
-  repeating a coordinate. A sheet column **declared `geo`** (`tine.fields:: location=geo`) shows the
-  place as its own column, with the same square on hover. The square is OSM's raster tiles, drawn
+- **A place is a page — the map block — and a location names it (ADR 0098, 0101)** — a record says
+  where it is with `location:: [[Fort Kochi]]`. The **place page** owns the WGS84 coordinate pair in
+  its own `location::` and carries a **`{{map}}`** block, so a place has one name, its own notes, an
+  icon and a colour, and every record that means it links the same page. A `geo` sheet column
+  (`tine.fields:: location=geo`) shows the name the value wrote and follows it on one click — even
+  before the page is loaded — and the square appears as soon as that page's own pair has been read.
+  A bare pair is still read the same way — `location:: 12.9716, 77.5946`, optionally with the words
+  a person calls it (`… @ Mysuru Palace`) — it just names no page, so nothing can be opened or
+  linked. The block's own property row offers the **OpenStreetMap square** on hover, and
+  **`{{map}}`** embeds the same square in the block — reading the block's own `location::` when the
+  macro names no place, so a trip's blocks show where they are without repeating a coordinate.
+  The square is OSM's raster tiles, drawn
   with no map library and no key, with the attribution OSM asks for and a link to the same place;
   when the tiles cannot be fetched (offline, a blocked network) the square says so and shows the
   coordinates instead of a blank map, and a place name is never guessed.

@@ -6,7 +6,7 @@ import type { FormulaValue } from "./formula";
 import { parseIsoDateLike } from "./typed";
 import { formatGeoPoint, parseGeoValue } from "../map/geo";
 import { t } from "../i18n";
-import { parseBlockRefValue, type RefResolution } from "../vocab/refValue";
+import { parseBlockRefValue, parsePageRefValue, type RefResolution } from "../vocab/refValue";
 
 /** How one sheet cell value is presented. The live cell renderer and the static
  *  export both read THIS answer; neither re-decides what a value looks like. */
@@ -103,6 +103,12 @@ function propCellView(type: FieldType | undefined, value: FieldValue, resolveRef
     // nothing here reaches for a tile or a component.
     const place = parseGeoValue(raw);
     if (place) return { k: "plain", text: place.label ?? formatGeoPoint(place.point) };
+    // A value that NAMES a place page (`location:: [[Fort Kochi]]`) reads as that place: a place is
+    // a page that owns its coordinates and a `{{map}}` block (ADR 0098/0099), so the NAME comes from
+    // the value — which is why the cell can say it before the page is in the working set — and the
+    // square follows once the page's own `location::` has been read.
+    const page = parsePageRefValue(raw);
+    if (page) return { k: "plain", text: page };
   }
   return { k: "inline", text: value.text };
 }

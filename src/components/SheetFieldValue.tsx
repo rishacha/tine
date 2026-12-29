@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, createMemo, createResource, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createResource, type JSX } from "solid-js";
 import { blockRef, formatForBlock, formatForPage, isBlockRefUuid, node as docNode } from "../document";
 import type { RefResolution } from "../vocab/refValue";
 import type { RefGroup } from "../types";
@@ -13,7 +13,7 @@ import { InlineText, PageRef } from "../render/inline";
 import { facetsFromDto, facetsOf } from "../render/facets";
 import { isFormulaField, type FieldId, type FieldValue } from "../sheet/fields";
 import { isShowsProperty, scalarFieldType, type FieldType } from "../sheet/config";
-import { blockRefIdOf, refTargetOf, shownValue } from "../sheet/shown";
+import { blockRefIdOf, pageNameOf, refTargetOf, shownValue } from "../sheet/shown";
 import { parseIsoDateLike } from "../sheet/typed";
 import { cellView, isEnumFieldType, type CellView } from "../sheet/cellPresentation";
 import type { FormulaValue } from "../sheet/formula";
@@ -25,6 +25,7 @@ import { isRecordKey } from "../render/recordKeys";
 import { openPage } from "../router";
 import { linkPageKind } from "../pageIndex";
 import { parseGeoValue } from "../map/geo";
+import { ensurePlacePages } from "../map/placePages";
 import { hideMapHover, showMapHover } from "../map/hover";
 
 /** Where a cell's reference points, with everything a click needs: a block (with the resolver's
@@ -86,6 +87,16 @@ export function FieldValueView(props: {
    *  reference. */
   const geoPlace = () =>
     scalarFieldType(props.fieldType) === "geo" ? parseGeoValue(shown()?.raw ?? shown()?.text ?? "") : null;
+  /** A place IS a page (ADR 0098/0099): when the value names one, that page has to be in the
+   *  working set for its own `location::` to answer with the pair the square draws. The cell asks
+   *  for it — one owned read per existing page, deduped, dropped with the binding
+   *  (`map/placePages`) — and the store update redraws this cell. Nothing waits on it: until the
+   *  read lands the cell already reads as the place's name and is the link to it. */
+  createEffect(() => {
+    if (scalarFieldType(props.fieldType) !== "geo") return;
+    const name = pageNameOf(props.value?.raw ?? props.value?.text ?? "");
+    if (name) void ensurePlacePages([name]);
+  });
   /** The record this cell's value POINTS AT, when the app can see it: the cell is then the LINK to
    *  it — a block reference lands on the page that holds the block, a page link on the page — and
    *  it looks like one (`.sheet-ref-link`). One click follows it through the app's own link
@@ -98,7 +109,8 @@ export function FieldValueView(props: {
    *  spelling: a bare `((id))` in a text column is drawn by the renderer's own block reference. */
   const target = (): RefLink | null => {
     if (!props.field.startsWith("prop:") || !through()) return null;
-    const found = refTargetOf(props.value?.raw ?? props.value?.text ?? "");
+    const raw = props.value?.raw ?? props.value?.text ?? "";
+    const found = refTargetOf(raw);
     if (found) {
       if (props.fieldType !== "ref") return found;
       return found.kind === "block" && props.resolveRef?.(found.id)?.kind === "resolved" ? found : null;
@@ -107,7 +119,16 @@ export function FieldValueView(props: {
     // which is the same answer an inline `((id))` click navigates by.
     const id = refId();
     const resolved = group();
-    return id && resolved ? { kind: "block", id, group: resolved } : null;
+    if (id && resolved) return { kind: "block", id, group: resolved };
+    // A value that NAMES a page is the link to that page even when the page is not in the working
+    // set: a page link's destination is the value's own words, and a place page is where the place
+    // lives (ADR 0098/0101) — so `location:: [[Fort Kochi]]` reaches its map block without waiting
+    // for a read. A `ref` column is exempt: its values are the configured vocabulary's `((id))`
+    // tokens, and a page link written there is the app's own inline page reference, which the cell
+    // must keep drawing (a `((uuid))` is different too: an id alone does not say where the block is).
+    if (props.fieldType === "ref") return null;
+    const page = pageNameOf(raw);
+    return page ? { kind: "page", page } : null;
   };
   /** The record's own FACETS — from the live node when the editor holds it, from the resolver's
    *  DTO otherwise. The same reader the outline, the panel and every cell use, so a looked-up
