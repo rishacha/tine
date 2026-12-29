@@ -32,6 +32,10 @@ export interface SheetConfig {
   /** The page whose blocks form the vocabulary a `ref` column picks from and
    *  displays paths from (`tine.vocabulary::`, ADR 0086). Null = unset. */
   vocabulary: string | null;
+  /** `tine.fit:: true` — this view stays inside the block's own column instead of
+   *  bleeding into the pane's free space (SheetContainer's breakout). A table that
+   *  belongs under the block it describes says so; the default is unchanged. */
+  fit: boolean;
 }
 
 const VIEWS = new Set<SheetView>(["table", "grid", "board"]);
@@ -253,6 +257,7 @@ export function sheetConfig(props: readonly [string, string][]): SheetConfig {
   let fields: readonly FieldSpec[] = [];
   let filter: string | null = null;
   let vocabulary: string | null = null;
+  let fit = false;
 
   for (const [rawKey, rawValue] of props) {
     const key = rawKey.trim().toLowerCase();
@@ -274,10 +279,12 @@ export function sheetConfig(props: readonly [string, string][]): SheetConfig {
       filter = value ? decodeFormulaExpr(value) : null;
     } else if (key === "tine.vocabulary") {
       vocabulary = value || null;
+    } else if (key === "tine.fit") {
+      fit = value.toLowerCase() === "true";
     }
   }
 
-  return { view, groupBy, header, colWidths, colAggregates, fields, filter, vocabulary };
+  return { view, groupBy, header, colWidths, colAggregates, fields, filter, vocabulary, fit };
 }
 
 /** Sheet config straight from a block's raw text, through the ONE block-property

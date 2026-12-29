@@ -23,6 +23,7 @@ import "./propertyEditor.css";
 export const TINE_PROPERTY_KEYS: readonly string[] = [
   "tine.view", "tine.group-by", "tine.fields", "tine.vocabulary", "tine.filter",
   "tine.sort", "tine.sample", "tine.header", "tine.col-widths", "tine.col-aggregates",
+  "tine.fit",
 ];
 
 export function viewLabel(view: string): string {

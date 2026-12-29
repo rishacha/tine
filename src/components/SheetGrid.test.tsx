@@ -294,6 +294,40 @@ describe("SheetGrid", () => {
     dispose();
   });
 
+  it("keeps a FITTED block sheet inside its own column (`tine.fit:: true`)", async () => {
+    // The same overflow as the breakout case above, but the block asks to stay put: a sheet that
+    // belongs under the block it describes scrolls inside its indent instead of claiming the pane.
+    const layout = mockSheetLayout(() => 640);
+    setDoc({
+      byId: {
+        fitted: node("fitted", "Fitted grid\ntine.view:: grid\ntine.fit:: true", "Sheet", null, ["f1", "f2"]),
+        f1: node("f1", "A", "Sheet", "fitted"),
+        f2: node("f2", "B", "Sheet", "fitted"),
+      },
+      pages: [page("md", ["fitted"])],
+      feed: ["Sheet"],
+      loaded: true,
+    });
+    const { root, dispose } = mount(() => (
+      <div class="main-content">
+        <Block id="fitted" />
+      </div>
+    ));
+    try {
+      await settledMeasure();
+      const container = root.querySelector(".block-sheet-container") as HTMLElement | null;
+      expect(container).not.toBeNull();
+      // `sheet-breakout` is what the stylesheet keys on to widen the container and shift it out of
+      // the indent — its absence IS the contract (the geometry vars beside it stay inert).
+      expect(container!.classList.contains("sheet-breakout")).toBe(false);
+      // Still a scrolling container: the width it refuses to steal is reachable sideways.
+      expect(container!.querySelector(".sheet-scroll")).not.toBeNull();
+    } finally {
+      dispose();
+      layout.restore();
+    }
+  });
+
   it("bleeds an overflowing block sheet into its pane before scrolling", async () => {
     let naturalWidth = 640;
     const layout = mockSheetLayout(() => naturalWidth);

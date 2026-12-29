@@ -520,18 +520,19 @@ export function Block(props: { id: string; hideRefCount?: boolean; forceExpanded
       {chrome.panel()}
       <Show when={(bulletless() || props.forceExpanded || !collapsed()) && (hasChildren() || sheet().view === "grid" || sheet().view === "table" || sheet().view === "board")}>
         <Switch>
+          {/* `tine.fit:: true` keeps a child-backed view under its block: no breakout, so a wide table scrolls inside the indent instead of using the pane's free space. */}
           <Match when={sheet().view === "grid"}>
-            <SheetContainer>
+            <SheetContainer allowBreakout={!sheet().fit}>
               <SheetGrid id={props.id} />
             </SheetContainer>
           </Match>
           <Match when={sheet().view === "table"}>
-            <SheetContainer>
+            <SheetContainer allowBreakout={!sheet().fit}>
               <SheetTable ownerId={props.id} rowSource="children" />
             </SheetContainer>
           </Match>
           <Match when={sheet().view === "board"}>
-            <SheetContainer>
+            <SheetContainer allowBreakout={!sheet().fit}>
               <SheetBoard ownerId={props.id} rowSource="children" groupBy={sheet().groupBy} />
             </SheetContainer>
           </Match>
