@@ -215,7 +215,18 @@ export function TagPageProperties(props: { pageName: string }): JSX.Element {
           const type = spec.type;
           const choiceList = isEnumFieldType(type) ? type.enum.join(", ") : "";
           return (
-            <div class="tag-page-prop-row tag-page-field-row">
+            <div
+              class="tag-page-prop-row tag-page-field-row"
+              classList={{
+                // The substrate's own fields are LISTED on every tag page (a column its table can
+                // show either way), so a row is marked as the substrate's — and, while the tag does
+                // not declare it, marked again as merely listed. The styles say it in colour and in
+                // the dashed edge an offer wears everywhere else; nothing here may read as a
+                // property THIS tag declares.
+                "tag-page-field-builtin": isSheetBuiltinField(spec.field),
+                "tag-page-field-undeclared": !declaredField(spec.field as FieldId),
+              }}
+            >
               <span class="tag-page-prop-key">{fieldLabel(spec.field)}</span>
               <Show
                 when={isSheetBuiltinField(spec.field)}

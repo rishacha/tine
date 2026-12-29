@@ -245,6 +245,23 @@
   border-radius: 10px;
   background: var(--bg-tertiary);
 }
+/* A SUBSTRATE field (`state`, `priority`, `scheduled`, `deadline` — and `tags`/`page`) is listed on
+   EVERY tag page: a column its table can show whether or not a record has a value. So its name
+   wears the substrate's own accent instead of the colour of a property the tag declares, and while
+   the tag does NOT declare it the row keeps the dashed edge an offer wears everywhere else —
+   beside the `+` that declares it. Declaring it drops the dashes and gives the row the tag's own
+   `✕` and `Starts at`. */
+.tag-page-field-builtin .tag-page-prop-key {
+  color: var(--accent);
+  font-style: italic;
+}
+.tag-page-field-undeclared {
+  border-left: 2px dashed var(--border-color);
+  padding-left: 6px;
+}
+.tag-page-field-undeclared .tag-page-prop-type {
+  color: var(--text-muted);
+}
 .tag-page-prop-refusal {
   font-size: 11px;
   color: var(--tine-danger-color, var(--palette-danger));

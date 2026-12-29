@@ -142,6 +142,30 @@ describe("the tag's properties are editable under the title", () => {
     }
   });
 
+  it("marks the substrate's own fields apart from the tag's declared properties", async () => {
+    load("tine.fields:: reps=number");
+    const { root, dispose } = mount(() => <TagPageProperties pageName="Expense" />);
+    try {
+      // `Deadline` is the SUBSTRATE's field, listed here on every tag page whether or not this tag
+      // declares it — so the row is marked as the substrate's, and, not being declared, marked
+      // again as merely listed (the styles put the accent and the dashed edge on it).
+      const deadline = rowFor(root, "Deadline")!;
+      expect(deadline.classList.contains("tag-page-field-builtin")).toBe(true);
+      expect(deadline.classList.contains("tag-page-field-undeclared")).toBe(true);
+      // The tag's OWN property is neither: it is on screen because the tag declares it.
+      const reps = rowFor(root, "reps")!;
+      expect(reps.classList.contains("tag-page-field-builtin")).toBe(false);
+      expect(reps.classList.contains("tag-page-field-undeclared")).toBe(false);
+      // Declaring it makes it the tag's own column: the "merely listed" mark goes with the `+`.
+      (deadline.querySelector(".tag-page-declare") as HTMLButtonElement).click();
+      await Promise.resolve();
+      expect(rowFor(root, "Deadline")!.classList.contains("tag-page-field-undeclared")).toBe(false);
+      expect(rowFor(root, "Deadline")!.classList.contains("tag-page-field-builtin")).toBe(true);
+    } finally {
+      dispose();
+    }
+  });
+
   it("sets the value a declared field STARTS at, and takes it back with the field", async () => {
     load("tine.fields:: reps=number;unit=text");
     const { root, dispose } = mount(() => <TagPageProperties pageName="Expense" />);
