@@ -44,7 +44,7 @@
         "media-src": "'self' data: blob: tine-media: http://tine-media.localhost https://tine-media.localhost https: http:",
         "font-src": "'self' data: https:",
         "worker-src": "'self' blob:",
-        "frame-src": "'self' https:",
+        "frame-src": "'self' https: http://127.0.0.1:*",
         "object-src": "'none'",
         "base-uri": "'none'"
       }

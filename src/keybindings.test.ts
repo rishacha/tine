@@ -1,4 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+// keybindings.ts reads `navigator.platform` into its own `isMac` AT MODULE LOAD, and the vitest
+// node environment reports the HOST (`MacIntel` on a Mac dev machine) — which binds `mod` to Cmd
+// and leaves every Ctrl binding this suite exercises unmatched. Pin the platform the suite
+// asserts (Windows/Linux) before the module imports run; on CI it is already Linux, a no-op.
+vi.hoisted(() => {
+  if (typeof navigator !== "undefined") {
+    Object.defineProperty(navigator, "platform", { value: "Linux x86_64", configurable: true });
+  }
+});
 const mousePlatform = vi.hoisted(() => ({ mac: false, mobile: false }));
 const nativeHistory = vi.hoisted(() => ({ listener: undefined as undefined | ((event: { payload: { direction: string; target: string } }) => void), unlisten: vi.fn() }));
 vi.mock("./nativeChrome", async (importOriginal) => ({

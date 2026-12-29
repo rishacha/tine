@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// These tests describe the Linux/Windows frameless-chrome path, so the host's own platform must
+// not decide the answer: `navigator.platform` is what `nativeChrome`'s own `isMac` reads (the
+// vitest node environment reports the HOST — `MacIntel` on a Mac dev machine), and a Mac would
+// otherwise draw the window controls whatever this suite asserts.
+if (typeof navigator !== "undefined") {
+  Object.defineProperty(navigator, "platform", { value: "Linux x86_64", configurable: true });
+}
+
 async function loadNativeChrome(active: boolean, saved: boolean) {
   vi.resetModules();
   globalThis.__TINE_NATIVE_FRAME__ = active;
