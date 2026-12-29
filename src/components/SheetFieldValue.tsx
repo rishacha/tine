@@ -1,12 +1,13 @@
 import { For, Match, Show, Switch, createMemo, type JSX } from "solid-js";
 import { blockRef, formatForPage } from "../document";
-import { parseBlockRefValue, type RefResolution } from "../vocab/refValue";
+import type { RefResolution } from "../vocab/refValue";
 import { openRefTarget } from "../blockRefActions";
 import { internalLinkDest } from "../linkGesture";
 import { focusedPaneId } from "../panes";
 import { InlineText, PageRef } from "../render/inline";
 import { isFormulaField, type FieldId, type FieldValue } from "../sheet/fields";
-import { type FieldType } from "../sheet/config";
+import { isShowsProperty, scalarFieldType, type FieldType } from "../sheet/config";
+import { refTargetOf, shownValue } from "../sheet/shown";
 import { parseIsoDateLike } from "../sheet/typed";
 import { cellView, isEnumFieldType, type CellView } from "../sheet/cellPresentation";
 import type { FormulaValue } from "../sheet/formula";
@@ -33,23 +34,65 @@ export function FieldValueView(props: {
   resolveRef?: (id: string) => RefResolution | null;
   onControlClick?: (e: MouseEvent) => void;
 }): JSX.Element {
-  const view = createMemo(() => cellView(props.field, props.fieldType, props.value, props.formulaValue, props.resolveRef));
+  /** WHAT this cell shows: its own value, or — for a column that points at a record and SHOWS a
+   *  property of it (`expense=number:amount`, a `location` that names a place page) — that
+   *  record's property, read in one hop (ADR 0099). Everything below draws `shown()`, so a
+   *  looked-up value is presented exactly as the type it was declared to have. */
+  const shown = () => shownValue(props.fieldType, props.value);
+  const view = createMemo(() => cellView(props.field, props.fieldType, shown(), props.formulaValue, props.resolveRef));
   /** The place a geo-typed cell names, or null: only a column DECLARED `geo` gets the map
-   *  square, so a bare coordinate pair in a text column stays text (ADR 0098). */
+   *  square, so a bare coordinate pair in a text column stays text (ADR 0098). A column that
+   *  SHOWS a place reads the pair from the record its value points at (ADR 0099), so the square
+   *  follows the reference. */
   const geoPlace = () =>
-    props.fieldType === "geo" ? parseGeoValue(props.value?.raw ?? props.value?.text ?? "") : null;
-  /** A `ref` cell whose value RESOLVES names a block, so the cell IS the link to it (ADR 0086):
-   *  the job of a reference column — an expense column, a booking's own expense — is to take you
-   *  to the record, not to spell out where it lives. A value that does NOT resolve (no vocabulary
-   *  configured, or its page is not loaded) keeps the raw `((id))` and the picker, so the cell
-   *  never claims a link it cannot follow. */
-  const refTarget = () => {
-    if (!(props.field.startsWith("prop:") && props.fieldType === "ref")) return null;
-    const id = parseBlockRefValue(props.value?.raw ?? "");
-    if (!id) return null;
-    const resolved = props.resolveRef?.(id) ?? null;
-    return resolved?.kind === "resolved" ? { id } : null;
+    scalarFieldType(props.fieldType) === "geo" ? parseGeoValue(shown()?.raw ?? shown()?.text ?? "") : null;
+  /** The record this cell's value POINTS AT, when the app can see it: the cell is then the LINK
+   *  to it — a block reference lands on the page that holds the block, a page link on the page —
+   *  so one click follows it through the app's own link gesture (shift → sidebar, ctrl/meta → a
+   *  new tab, alt → the other pane) while a double click still edits the REFERENCE itself.
+   *
+   *  A plain `ref` column answers through the configured vocabulary (ADR 0086: tri-state, never a
+   *  false “deleted” ⚠). A column that SHOWS a property answers through the store, because
+   *  reading that property needs no vocabulary. Every other column keeps its own spelling: a bare
+   *  `((id))` in a text column is drawn by the renderer's own block reference. */
+  const target = () => {
+    if (!props.field.startsWith("prop:")) return null;
+    if (!(props.fieldType === "ref" || props.fieldType === "geo" || isShowsProperty(props.fieldType))) return null;
+    const found = refTargetOf(props.value?.raw ?? props.value?.text ?? "");
+    if (!found) return null;
+    if (props.fieldType !== "ref") return found;
+    return found.kind === "block" && props.resolveRef?.(found.id)?.kind === "resolved" ? found : null;
   };
+  /** What the link's tooltip says: the record's own name, which the value alone may not carry. */
+  const targetTitle = (): string | undefined => {
+    const found = target();
+    if (!found) return undefined;
+    if (found.kind === "page") return found.page;
+    const resolved = props.resolveRef?.(found.id);
+    return resolved?.kind === "resolved" ? resolved.path : props.value?.text;
+  };
+  /** Follow the reference: the block on its page, or the page itself. */
+  const openTarget = (e: MouseEvent) => {
+    const found = target();
+    if (!found) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (found.kind === "block") openRefTarget(blockRef(found.id), internalLinkDest(e), focusedPaneId());
+    else openPage(found.page, linkPageKind(found.page));
+  };
+  /** A stable name for the reference a test (or a stylesheet) can look for. */
+  const refKey = (): string | undefined => {
+    const found = target();
+    return found ? (found.kind === "block" ? found.id : found.page) : undefined;
+  };
+  /** The reference link, so a plain value (a place, a looked-up amount) and an inline one wear
+   *  the same thing. */
+  const linkProps = () => ({
+    class: "sheet-page-link sheet-ref-link",
+    "data-sheet-ref-link": refKey(),
+    title: targetTitle(),
+    onClick: openTarget,
+  });
   const stopControlDoubleClick = (e: MouseEvent) => {
     if (!props.onControlClick) return;
     e.preventDefault();
@@ -170,16 +213,30 @@ export function FieldValueView(props: {
       <Match when={is("plain")}>
         {(v) => (v().note
           ? <span class="sheet-skip">{v().text}{v().note}</span>
-          : <Show when={geoPlace()} fallback={<>{v().text}</>}>
-              {/* A geo-typed value IS a place, so its cell offers the map square on hover —
-                  the same affordance the block's own `location::` row gives (ADR 0098), with
-                  the cell's text untouched. The square itself is the app's ONE hover card. */}
+          : <Show
+              when={geoPlace()}
+              fallback={
+                <Show when={target()} fallback={<>{v().text}</>}>
+                  <span {...linkProps()}>{v().text}</span>
+                </Show>
+              }
+            >
+              {/* A geo-typed value IS a place, so its cell offers the map square on hover — the
+                  same affordance the block's own `location::` row gives (ADR 0098) — and when the
+                  value POINTS AT a record (a place page, a block that carries the coordinates) the
+                  same cell is the link to it, so shift-clicking opens the place in the sidebar and
+                  its own `{{map}}` block is the map you pan (ADR 0099). The square itself stays the
+                  app's ONE hover card. */}
               {(place) => (
                 <span
                   class="sheet-geo-value"
+                  classList={{ "sheet-ref-link": target() !== null }}
+                  data-sheet-ref-link={refKey()}
                   data-map-value
+                  title={targetTitle()}
                   onPointerEnter={(e) => showMapHover(place(), e.currentTarget as HTMLElement)}
                   onPointerLeave={() => hideMapHover()}
+                  onClick={openTarget}
                 >{v().text}</span>
               )}
             </Show>)}
@@ -187,29 +244,19 @@ export function FieldValueView(props: {
       <Match when={is("inline")}>
         {(v) => (
           <Show
-            when={refTarget()}
+            when={target()}
             fallback={
               <Show when={pageChip()} fallback={<InlineText text={v().text} format={formatForPage(props.page)} />}>
                 <span class="sheet-page-link" onClick={openHome}>{v().text}</span>
               </Show>
             }
           >
-            {/* The reference the cell names: the path the resolver gave IS the text, and the
-                cell follows it on a click (shift/ctrl/meta reach the sidebar, a pane or a new
-                tab through the app's own link gesture). Editing the reference stays where it
-                was — a double-click, or the cell's own handle. */}
-            {(target) => (
-              <span
-                class="sheet-page-link sheet-ref-link"
-                data-sheet-ref-link={target().id}
-                title={v().text}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  openRefTarget(blockRef(target().id), internalLinkDest(e), focusedPaneId());
-                }}
-              >{v().text}</span>
-            )}
+            {/* The cell IS the link to the record its value points at: the text is the resolver's
+                path for a `ref` column (ADR 0086) and the SHOWN property for one that reads
+                through the value (ADR 0099). One click follows it (shift → sidebar, ctrl/meta → a
+                new tab, alt → the other pane); editing the reference itself stays where it was —
+                a double click, or the cell's own handle. */}
+            <span {...linkProps()}>{v().text}</span>
           </Show>
         )}
       </Match>

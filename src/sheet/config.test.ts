@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  fieldTypeLabel,
   parseFields,
   parseTableColumnWidths,
+  scalarFieldType,
   serializeColAggregates,
   serializeColWidths,
   serializeFields,
@@ -169,5 +171,32 @@ describe("sheetConfig", () => {
   it("round-trips schemas accepted by parseFields through serializeFields", () => {
     const value = "state=state;owner=text;qty=number;due=date;when=datetime;done=checkbox;labels=list;assignee=ref;status=enum:todo,doing";
     expect(serializeFields(parseFields(value))).toBe(value);
+  });
+
+  it("reads `<type>:<property>` as a column that SHOWS a property of the record it points at", () => {
+    expect(
+      parseFields("expense=number:amount;place=geo:location;due=date:paid-on;blank=number:;chained=number:a:b;unsafe=text:[[x]]")
+    ).toEqual([
+      { field: "prop:expense", type: { shows: "number", property: "amount" } },
+      { field: "prop:place", type: { shows: "geo", property: "location" } },
+      { field: "prop:due", type: { shows: "date", property: "paid-on" } },
+    ]);
+  });
+
+  it("round-trips a lookup column, and leaves `geo` a place of its own", () => {
+    expect(serializeFields(parseFields("expense=number:amount;place=geo:location"))).toBe("expense=number:amount;place=geo:location");
+    expect(parseFields("location=geo")).toEqual([{ field: "prop:location", type: "geo" }]);
+    // A property name the grammar cannot read is not written back as something else.
+    expect(serializeFields([{ field: "prop:place", type: { shows: "geo", property: "a:b" } }])).toBe("");
+    expect(serializeFields([{ field: "prop:place", type: { shows: "text", property: "[[x]]" } }])).toBe("");
+  });
+
+  it("presents a lookup column as the type it SHOWS", () => {
+    expect(fieldTypeLabel({ shows: "number", property: "amount" })).toEqual(fieldTypeLabel("number"));
+    expect(fieldTypeLabel({ shows: "geo", property: "location" })).toEqual(fieldTypeLabel("geo"));
+    expect(scalarFieldType({ shows: "number", property: "amount" })).toBe("number");
+    expect(scalarFieldType({ enum: ["a"] })).toEqual({ enum: ["a"] });
+    expect(scalarFieldType("ref")).toBe("ref");
+    expect(scalarFieldType(undefined)).toBeUndefined();
   });
 });

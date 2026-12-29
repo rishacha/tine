@@ -46,7 +46,8 @@ import {
   type FieldId,
   type FieldValue,
 } from "../sheet/fields";
-import { fieldTypeLabel, parseFields, serializeFields, sheetConfig, type FieldSpec, type FieldType } from "../sheet/config";
+import { fieldTypeLabel, isShowsProperty, parseFields, scalarFieldType, serializeFields, sheetConfig, type FieldSpec, type FieldType } from "../sheet/config";
+import { shownValue } from "../sheet/shown";
 import { planSheetFieldRename } from "../sheet/renameField";
 import { formulaFieldId, formulaNameFromField, formulasOf, mergeFormulas } from "../sheet/formulaFields";
 import {
@@ -1129,7 +1130,7 @@ export function SheetTable(props: {
                 columnKey={field}
                 fn={props.queryDisplay ? null : config().colAggregates.get(field) ?? null}
                 query={queryFooter(field)}
-                values={props.queryDisplay ? [] : sortedRows().map((row) => rowFieldValue(row, field))}
+                values={props.queryDisplay ? [] : sortedRows().map((row) => shownValue(fieldTypes().get(field), rowFieldValue(row, field)))}
                 showEmpty={footerPinned() && (!props.queryDisplay || queryFooter(field) !== undefined)}
               />
             )}
@@ -1334,6 +1335,10 @@ function FieldCell(props: {
     props.fieldType !== "datetime" &&
     // A `ref` is EDITED by its picker, never by typing `((id))` into a text input.
     props.fieldType !== "ref" &&
+    // A column that SHOWS a property of the record it points at shows ANOTHER record's data
+    // (ADR 0099), so typing here would write through to it: the cell links instead, and the edit
+    // belongs on that record (or, for the reference itself, in the picker below).
+    !isShowsProperty(props.fieldType) &&
     !isEnumFieldType(props.fieldType);
   const bgColor = createMemo(() => {
     const f = recordFacets(props.row);
@@ -1382,7 +1387,8 @@ function FieldCell(props: {
       .split(",").map((tag) => tag.trim()).filter(Boolean);
     return [...new Set([...shown, ...declared])];
   };
-  const isRefField = () => props.field.startsWith("prop:") && props.fieldType === "ref";
+  const isRefField = () =>
+    props.field.startsWith("prop:") && (props.fieldType === "ref" || isShowsProperty(props.fieldType));
   const pickRef = (id: string) => {
     setRefPickerAt(null);
     const target = props.resolveDraft();
@@ -1421,7 +1427,7 @@ function FieldCell(props: {
         openDatePicker(props.row.id, { field: props.field as `prop:${string}`, fieldType: type }, rect.left, rect.bottom + 4, resultWriteTarget(props.row));
       } else if (isEnumFieldType(type)) {
         openEnumMenu(e, type.enum);
-      } else if (type === "ref" && props.refIndex) {
+      } else if ((type === "ref" || isShowsProperty(type)) && props.refIndex) {
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
         const raw = value()?.raw ?? value()?.text ?? "";
         setRefPickerAt({ x: rect.left, y: rect.bottom + 4, bulk: props.refBulk?.(props.field, raw) ?? null });
@@ -1482,7 +1488,7 @@ function FieldCell(props: {
         "sheet-cell-in-range": props.inRange,
         "sheet-readonly-cell": !editable() || props.field === "page" || isFormulaField(props.field),
         "sheet-number-cell":
-          (props.field.startsWith("prop:") && props.fieldType === "number") ||
+          (props.field.startsWith("prop:") && scalarFieldType(props.fieldType) === "number") ||
           (isFormulaField(props.field) && props.formulaValue?.kind === "number"),
       }}
       data-sheet-grid-id={props.ownerId}

@@ -126,3 +126,36 @@ it("offers no square for a value that is not a place", async () => {
     dispose();
   }
 });
+it("draws the place the block's PAGE declares when the block carries none (a place page)", async () => {
+  setDoc({
+    byId: { b: { id: "b", raw: "{{map}}", collapsed: false, parent: null, page: "Ginger Mysuru", children: [] } },
+    pages: [
+      {
+        name: "Ginger Mysuru",
+        kind: "page",
+        title: "Ginger Mysuru",
+        preBlock: "location:: 12.3045, 76.6589 @ Ginger Mysuru",
+        roots: ["b"],
+        format: "md",
+        readOnly: false,
+        guide: false,
+      },
+    ],
+    feed: ["Ginger Mysuru"],
+    loaded: true,
+  });
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => <><Block id="b" /><MapHoverCard /></>, root);
+  try {
+    await Promise.resolve();
+    const embed = root.querySelector("[data-map-embed]")!;
+    expect(embed).not.toBeNull();
+    // The pair can only come from the PAGE: the block's own line carries no `location::`.
+    expect(embed.querySelector("[data-map-square]")?.getAttribute("data-map-square")).toBe("12.30450, 76.65890");
+    expect(embed.querySelectorAll("img.map-square-tile").length).toBeGreaterThan(0);
+  } finally {
+    dispose();
+  }
+});
+

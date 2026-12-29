@@ -1,4 +1,5 @@
 import type { FieldType } from "./config";
+import { isShowsProperty } from "./config";
 import { isFormulaField, isTagsFieldId, type FieldId, type FieldValue } from "./fields";
 import { formulaValueText } from "./formulaEval";
 import type { FormulaValue } from "./formula";
@@ -64,17 +65,23 @@ function tagChipValues(value: FieldValue): string[] {
 
 function propCellView(type: FieldType | undefined, value: FieldValue, resolveRef?: (id: string) => RefResolution | null): CellView {
   const raw = (value.raw ?? value.text).trim();
-  if (type === "checkbox") {
+  // A column that SHOWS a property of the record its value points at presents as the type it
+  // declared that property to have (ADR 0099): `number:amount` is a number, `geo:place` a place.
+  // The wrapper decided where the value came from; what it looks like is this function's one
+  // question. A value the wrapper could not read through (no resolver, a target this store cannot
+  // see) is still the reference the file writes, and the `ref` branch answers for it below.
+  const base = isShowsProperty(type) ? type.shows : type;
+  if (base === "checkbox") {
     const lower = raw.toLowerCase();
     if (lower === "true" || lower === "false") return { k: "check", checked: lower === "true" };
   }
-  if ((type === undefined || type === "date" || type === "datetime") && parseIsoDateLike(raw) !== null) return { k: "date", cls: "scheduled", text: raw };
-  if (isEnumFieldType(type) && type.enum.includes(raw)) return { k: "chips", values: [raw] };
-  if (type === "list") {
+  if ((base === undefined || base === "date" || base === "datetime") && parseIsoDateLike(raw) !== null) return { k: "date", cls: "scheduled", text: raw };
+  if (isEnumFieldType(base) && base.enum.includes(raw)) return { k: "chips", values: [raw] };
+  if (base === "list") {
     const values = raw.split(",").map((v) => v.trim()).filter(Boolean);
     if (values.length > 0) return { k: "chips", values };
   }
-  if (type === "ref") {
+  if (base === "ref" || isShowsProperty(type)) {
     // A block reference shows the referenced block's display path. Resolution is a
     // store read, so the caller supplies it (ADR 0086); `null` means "cannot say"
     // (no vocabulary configured, or its page is not loaded) and the raw `((id))` is
@@ -89,7 +96,7 @@ function propCellView(type: FieldType | undefined, value: FieldValue, resolveRef
     }
     if (/^\[\[[^\]\n\r]+\]\]$/.test(raw)) return { k: "inline", text: raw };
   }
-  if (type === "geo") {
+  if (base === "geo") {
     // A place cell shows its LABEL when the value carries one (`… @ Mysuru Palace`),
     // because that is what the person called it, and the bare pair otherwise. It is a
     // `plain` view: the map square is the cell renderer's own affordance (ADR 0098), so

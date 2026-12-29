@@ -6,20 +6,32 @@ import type { FieldId } from "./fields";
 import { decodeFormulaExpr } from "./formula";
 
 export type SheetView = "table" | "grid" | "board";
-export type FieldType =
-  | "text"
-  | "number"
-  | "date"
-  | "datetime"
-  | "checkbox"
-  | "list"
-  | "ref"
-  | "geo"
-  | { enum: readonly string[] }
-  | "builtin";
+/** The scalar types a column may declare. */
+export type PropType = (typeof SCHEMA_PROP_TYPES)[number];
+/** A column that SHOWS a property of the record its value points at (ADR 0099): the schema spells
+ *  it `<type>:<property>`, and the value is that record's own — `expense=number:amount` is a number
+ *  read from the `amount` of the expense the cell names. The wrapper says where a value comes from,
+ *  never what it looks like, so the SHOWN value presents as `shows`. */
+export interface ShowsPropertyType {
+  readonly shows: PropType;
+  readonly property: string;
+}
+export type FieldType = PropType | { enum: readonly string[] } | ShowsPropertyType | "builtin";
 export interface FieldSpec {
   field: FieldId;
   type: FieldType;
+}
+
+/** Is this the type of a column that shows a property of the record it points at? */
+export function isShowsProperty(type: FieldType | undefined): type is ShowsPropertyType {
+  return typeof type === "object" && type !== null && "shows" in type;
+}
+
+/** The type a cell PRESENTS as: the declared type, or — for a column that shows a property of the
+ *  record its value points at — the type it declared that property to have. One answer for the
+ *  cell renderer and the footer, so a `number:amount` column reads as the number it shows. */
+export function scalarFieldType(type: FieldType | undefined): FieldType | undefined {
+  return isShowsProperty(type) ? type.shows : type;
 }
 
 export interface SheetConfig {
@@ -88,6 +100,9 @@ export const SCHEMA_PROP_TYPES = ["text", "number", "date", "datetime", "checkbo
  *  source, so a column is not called "Date and time" in one place and "datetime" in
  *  another. An enum is a list of choices and says so. */
 export function fieldTypeLabel(type: FieldType): UiText {
+  // A column that shows a property of the record it points at presents as the type it SHOWS: the
+  // wrapper says where a value comes from, never what it looks like (ADR 0099).
+  if (isShowsProperty(type)) return fieldTypeLabel(type.shows);
   if (typeof type === "object") return msg("sheet-type-enum");
   switch (type) {
     case "number": return msg("sheet-type-number");
@@ -194,6 +209,17 @@ export function parseFields(value: string): readonly FieldSpec[] {
         .map((v) => v.trim())
         .filter(Boolean);
       if (values.length > 0 && values.every(scalarSafe)) type = { enum: values };
+    } else {
+      // `<type>:<property>` — a column that SHOWS a property of the record its value points at
+      // (ADR 0099). The property is a property NAME, so it may not hold the schema's own syntax
+      // or a second colon: a value the grammar cannot read is not a lookup, and the entry is
+      // left out exactly as an unknown type is (the lossless writer keeps every byte).
+      const colon = token.indexOf(":");
+      if (colon > 0) {
+        const base = token.slice(0, colon);
+        const property = token.slice(colon + 1).trim();
+        if (isSchemaPropType(base) && !property.includes(":") && scalarSafe(property)) type = { shows: base, property };
+      }
     }
     if (!type) return;
     seen.add(name);
@@ -241,6 +267,13 @@ export function serializeFields(fields: readonly FieldSpec[]): string {
     let token: string | null = null;
     if (typeof spec.type === "string") {
       if (spec.type !== "builtin" && isSchemaPropType(spec.type)) token = spec.type;
+    } else if (isShowsProperty(spec.type)) {
+      // `number:amount` round-trips exactly as it was written (ADR 0099): the property is written
+      // back with the reader's own test, so a schema this app cannot read is never rewritten into
+      // something else.
+      if (isSchemaPropType(spec.type.shows) && !spec.type.property.includes(":") && scalarSafe(spec.type.property)) {
+        token = `${spec.type.shows}:${spec.type.property}`;
+      }
     } else {
       const values = spec.type.enum.map((v) => v.trim()).filter(Boolean);
       if (values.length > 0 && values.every(scalarSafe)) token = `enum:${values.join(",")}`;

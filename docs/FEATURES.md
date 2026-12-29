@@ -350,6 +350,15 @@ coordinates, no lock-in.
   with no map library and no key, with the attribution OSM asks for and a link to the same place;
   when the tiles cannot be fetched (offline, a blocked network) the square says so and shows the
   coordinates instead of a blank map, and a place name is never guessed.
+- **A column can show a property of the record it points at (ADR 0099)** — a column may name the
+  property to read through its value: `tine.fields:: planned=number:amount;actual=number:amount`
+  prints the amount of each expense a booking names (the quote it was given, and the expense that
+  was actually paid), and a column declared `geo` whose value names a **place page**
+  (`location:: [[Ginger Mysuru]]`) draws *that page's* place. So a place is spelled once, on the
+  page that owns the coordinates, and the cell is the hyperlink to it — shift-click opens it in the
+  sidebar, where its own `{{map}}` block is the map you pan. A double-click still edits the
+  reference itself, a shown value is never edited in place (it belongs to the other record), and the
+  footer follows: `tine.col-aggregates:: prop:actual=sum` totals what the cells print.
 - **A tag added from the panel is a property (ADR 0094)** — the block's `Tags` row (click the
   chips, or **+**) suggests the graph's tags: one the graph uses, one typed in this session, or a
   page that declares itself a tag (a `tine.fields::` schema, `tine.tag-table:: true`) — so a tag
