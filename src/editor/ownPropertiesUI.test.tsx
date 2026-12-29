@@ -21,7 +21,9 @@ function mount(raw: string, format: "md" | "org") {
 it("the Org editor hides the own ID after CLOSED planning", () => {
   const { ta, dispose } = mount("DONE Task\nCLOSED: [2026-09-30 Wed 09:00]\n:PROPERTIES:\n:id: own-id\n:END:\nbody", "org");
   try {
-    expect(ta.value()).toBe("DONE Task\nCLOSED: [2026-09-30 Wed 09:00]\nbody");
+    // The marker is the editor's badge, not its text (ADR 0096), so the buffer is the title
+    // without it; Org keeps its CLOSED planning line visible.
+    expect(ta.value()).toBe("Task\nCLOSED: [2026-09-30 Wed 09:00]\nbody");
     expect(doc.byId.target.raw).toContain(":id: own-id");
   } finally { dispose(); }
 });

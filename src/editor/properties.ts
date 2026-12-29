@@ -251,8 +251,10 @@ export function isEditorEmpty(raw: string, hide: HidePolicy, format: Format): bo
   // Newly hidden values are still authored data. A metadata-only block cannot
   // become a disposable trailing block or paste host merely because it hides
   // more lines now. Identity/fold/list metadata retain their previous behavior.
-  return !hasLogbookDrawer(raw, format) && splitProps(raw, hide, format).visible.trim() === ""
-    && splitProps(raw, STRUCTURAL_HIDE, format).visible.trim() === "";
+  // A marker counts as content: `TODO ` alone is not an empty block (ADR 0096 keeps the marker out
+  // of the projection's text, and a trailing-block decision must not change because of that).
+  return !hasLogbookDrawer(raw, format) && visibleBlockText(raw, hide, format).trim() === ""
+    && visibleBlockText(raw, STRUCTURAL_HIDE, format).trim() === "";
 }
 /** A sheet cell: the built-ins plus every `tine.*` key. */
 export const SHEET_CELL_HIDE: HidePolicy = Object.freeze({ kind: "sheet_cell" });
@@ -333,9 +335,20 @@ export function splitProps(
   raw: string,
   hide: HidePolicy,
   format: PropFormat = "md"
-): { visible: string; hidden: string } {
+): { visible: string; hidden: string; marker?: string } {
   if (!parserReady()) return { visible: raw, hidden: "" };
   return editorText(raw, format, policyText(hide));
+}
+
+/** The block's TEXT as a copy, a paste or "Replace with text" needs it: the editor's visible text
+ *  with its leading marker back in FRONT (ADR 0096 — the editor draws that marker as a badge, so
+ *  the projection keeps it out of the buffer). `hidden` is left behind: those are exactly the
+ *  metadata lines a copy omits. Use this, never `splitProps(...).visible`, wherever the result is
+ *  the block's text rather than the editor's own offset space — a `TODO` copied out of a block is
+ *  part of what the block says. */
+export function visibleBlockText(raw: string, hide: HidePolicy, format: PropFormat = "md"): string {
+  const { visible, marker } = splitProps(raw, hide, format);
+  return `${marker ?? ""}${visible}`;
 }
 
 /** Map a UTF-16 offset in raw block text into the textarea's visible buffer,

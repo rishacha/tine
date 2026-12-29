@@ -379,6 +379,14 @@ fn regions_from_js(raw: &str, regions: &JsValue) -> Result<block_regions::BlockR
     };
     let mut r = BlockRegions::default();
     r.quarantined = get(regions, "quarantined").as_bool().unwrap_or(true);
+    // The header's token RANGES are derived from its accepted values, and the window's cached
+    // regions only carry the values. `editor_text::marker_prefix` reads the ranges, so they must
+    // be located here or the editor's badge would never find its marker (ADR 0096).
+    let header = get(regions, "header");
+    r.header.marker = Some(text(&header, "marker")).filter(|m| !m.is_empty());
+    r.header.priority = Some(text(&header, "priority")).filter(|p| !p.is_empty());
+    r.header.heading = get(&header, "heading").as_f64().map(|h| h as u32);
+    r.header.locate(raw);
     let headline_end = get(regions, "headline_end");
     if !headline_end.is_null() && !headline_end.is_undefined() {
         let at = headline_end.as_f64().map(|at| at as usize);

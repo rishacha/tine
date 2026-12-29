@@ -50,6 +50,24 @@ export function cycleMarker(raw: string, workflow: Workflow): { raw: string; del
   return { raw: newRaw, delta: newPrefixLen - oldPrefixLen };
 }
 
+/** Cycle a block's marker for the editor's Ctrl+Enter, as the editor's badge drives it (ADR 0096).
+ *  The marker is the editor's BADGE, not its text, so the cycle runs on the block's RAW — never on
+ *  the textarea, which holds the sentence alone — and the caller commits that raw through the
+ *  ordinary editor path, whose join updates the marker. The selection comes back untouched: a
+ *  marker change does not touch the title, so a selection inside it survives, and the caller maps
+ *  the offsets from the text the person had to the text the store now holds. O(block bytes). */
+export function cycleMarkerEdit(
+  raw: string,
+  workflow: Workflow,
+  selection: { start: number; end: number },
+): { raw: string; start: number; end: number } {
+  return {
+    raw: cycleMarker(raw, workflow).raw,
+    start: selection.start,
+    end: selection.end,
+  };
+}
+
 /** Set the leading task marker explicitly, using the same recognized-offset
  *  splice as cycleMarker. `null` removes any existing marker. */
 export function setMarker(raw: string, marker: string | null): string {

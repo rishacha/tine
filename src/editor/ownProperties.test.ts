@@ -9,8 +9,11 @@ afterEach(() => resetStore());
 describe("OG-R4B: hidden properties use parser-owned regions", () => {
   const raw = "DONE Résumé\nCLOSED: [2026-09-30 Wed 09:00]\n:PROPERTIES:\n:id: own-id\n:END:\nbody";
   it("hides the own Org drawer after CLOSED planning", () => {
+    // ADR 0096: the leading marker leaves the projection and travels in its own field, so the
+    // editor's text is the marker-free remainder (the badge renders the marker).
     expect(splitProps(raw, BUILTIN_HIDE, "org")).toEqual({
-      visible: "DONE Résumé\nCLOSED: [2026-09-30 Wed 09:00]\nbody",
+      marker: "DONE ",
+      visible: "Résumé\nCLOSED: [2026-09-30 Wed 09:00]\nbody",
       hidden: ":id: own-id",
     });
     const at = rawOffsetToVisibleOffset(raw, raw.indexOf("body"), BUILTIN_HIDE, "org");
@@ -41,7 +44,8 @@ describe("OG-R4B: hidden properties use parser-owned regions", () => {
     const text = raw.replaceAll("\n", "\r\n");
     const split = splitProps(text, BUILTIN_HIDE, "org");
     expect(split.hidden).toBe(":id: own-id\r");
-    expect(split.visible).toBe("DONE Résumé\r\nCLOSED: [2026-09-30 Wed 09:00]\r\nbody");
+    expect(split.marker).toBe("DONE ");
+    expect(split.visible).toBe("Résumé\r\nCLOSED: [2026-09-30 Wed 09:00]\r\nbody");
     const at = rawOffsetToVisibleOffset(text, text.indexOf("body"), BUILTIN_HIDE, "org");
     expect(split.visible.slice(at)).toBe("body");
   });

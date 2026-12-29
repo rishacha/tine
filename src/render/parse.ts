@@ -204,14 +204,19 @@ export function editBlock(raw: string, format: "md" | "org", request: object): s
 /** The editor's view of one block (outline kernel `editor_text`, twin 13):
  * `policy` is a kernel `HidePolicy` as JSON. O(block bytes) once per (raw,
  * policy) while the block's regions stay cached; warm calls are a map lookup. */
-const editorTextCache = new WeakMap<BlockRegions, Map<string, { visible: string; hidden: string }>>();
-export function editorText(raw: string, format: "md" | "org", policy: string): { visible: string; hidden: string } {
+const editorTextCache = new WeakMap<BlockRegions, Map<string, EditorProjection>>();
+/** The editor's projection of ONE block: the text a person edits, the metadata kept out of it, and
+ *  the leading marker/priority token the editor draws as a BADGE instead of text (ADR 0096). A
+ *  consumer that wants the block's TEXT — a copy, a paste, "Replace with text" — puts `marker` back
+ *  in front of `visible`; one that works in the editor's own offset space uses `visible` alone. */
+export type EditorProjection = { visible: string; hidden: string; marker?: string };
+export function editorText(raw: string, format: "md" | "org", policy: string): EditorProjection {
   const regions = blockRegions(raw, format);
   let byPolicy = editorTextCache.get(regions);
   if (!byPolicy) editorTextCache.set(regions, (byPolicy = new Map()));
   let text = byPolicy.get(policy);
-  if (!text) byPolicy.set(policy, (text = JSON.parse(editor_text_json(raw, format === "org", regions, policy)) as { visible: string; hidden: string }));
-  return { visible: text.visible, hidden: text.hidden };
+  if (!text) byPolicy.set(policy, (text = JSON.parse(editor_text_json(raw, format === "org", regions, policy)) as EditorProjection));
+  return { visible: text.visible, hidden: text.hidden, marker: text.marker };
 }
 /** The editor (UTF-16) offset of raw UTF-16 offset `rawUtf16` under `policy`. */
 export function editorOffsetOfRaw(raw: string, format: "md" | "org", policy: string, rawUtf16: number): number {

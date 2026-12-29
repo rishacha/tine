@@ -165,7 +165,9 @@ it("Org mixed-drawer typing on a 2,000-block page adds no ownership parse", () =
     // is asked for (BlockPropertiesChrome), so typing costs no property read at all. Only the
     // EDITED block is re-parsed — the other 1,999 stay untouched, which is the point here.
     expect(w.__tineParseStats.misses).toBe(200);
-    expect(doc.byId.target.raw).toBe("x".repeat(200) + raw);
+    // The marker is the editor's badge (ADR 0096): typing at offset 0 lands after it, so the
+    // block's own `DONE` stays where it was and keeps its own title line.
+    expect(doc.byId.target.raw).toBe(raw.replace("DONE Large", `DONE ${"x".repeat(200)}Large`));
   } finally { dispose(); w.__tineBench = false; }
 });
 

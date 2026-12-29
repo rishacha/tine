@@ -23,7 +23,7 @@ import { rebulletedSourceByteToRawByte, utf8ByteToUtf16Offset } from "./render/s
 import { utf8ToUtf16Cursor } from "./render/utf16Cursor";
 import { blockRegions, parserReady } from "./render/parse";
 import { isRenderHiddenProp } from "./render/block";
-import { hideKeys, splitProps } from "./editor/properties";
+import { hideKeys, visibleBlockText } from "./editor/properties";
 import type { Format, Span } from "./render/ast";
 
 export interface RefOccurrence {
@@ -148,7 +148,7 @@ export function referenceReplacementText(raw: string, format: Format, userHidden
     .sort((x, y) => y[0] - x[0]);
   for (const [a, b] of logbooks) text = text.slice(0, a) + text.slice(b);
   const keys = regions.properties.filter((p) => p.primary && isRenderHiddenProp(p.key, userHidden)).map((p) => p.key);
-  if (keys.length) text = splitProps(text, hideKeys(keys, true), format === "org" ? "org" : "md").visible;
+  if (keys.length) text = visibleBlockText(text, hideKeys(keys, true), format === "org" ? "org" : "md");
   return text.replace(/\n+$/, "");
 }
 

@@ -140,17 +140,61 @@ enum Line {
     Dropped,
 }
 
-/// One block split for the editor. `visible + hidden` rejoin through [`join`].
+/// One block split for the editor. `visible + hidden` rejoin through [`join`]; `marker` is the
+/// block's own leading task marker / priority token, held OUT of the editable text (ADR 0096) so
+/// the buffer a person types in is the sentence alone and its metadata cannot be joined into a
+/// neighbour by Backspace or split off by Enter.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct EditorText {
     pub visible: String,
     pub hidden: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marker: Option<String>,
 }
 
 /// The raw lines (byte ranges without their `\n`) and their classes.
 struct Classified {
     lines: Vec<(usize, usize)>,
     class: Vec<Line>,
+}
+
+/// The block's leading task-marker / priority prefix, exact bytes INCLUDING the whitespace that
+/// separates it from the title (`"TODO "`, `"[#A] "`, `"TODO [#A] "`), or `None` when the block
+/// carries neither. The tokens come from the parser's own accepted header — never a line pattern —
+/// and only when they sit at the very start of the block: an indented or heading-prefixed token is
+/// the person's layout, and stays in the text. O(header). */
+fn marker_prefix<'a>(raw: &'a str, regions: &BlockRegions) -> Option<&'a str> {
+    let header = &regions.header;
+    let marker = header.marker_range.as_ref()?;
+    if marker.0 != 0 {
+        return None;
+    }
+    let token_end = [Some(marker), header.priority_range.as_ref()]
+        .into_iter()
+        .flatten()
+        .map(|r| r.1)
+        .max()
+        .filter(|&end| end <= raw.len())?;
+    let rest = &raw[token_end..];
+    let space = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+    let end = token_end + space;
+    // A marker alone on its line owns the terminator too, so reattaching round-trips exactly:
+    // stripping `DOING` out of `DOING\nHello` must not leave the blank first line behind.
+    let end = if raw[end..].starts_with('\n') { end + 1 } else { end };
+    Some(&raw[..end])
+}
+
+/// Split a leading [`marker_prefix`] off `text`, returning it and the body. The parser decides
+/// whether the token IS a marker (the same accept the block's own header uses). O(block bytes).
+fn split_leading_marker(text: &str, is_org: bool) -> (Option<String>, String) {
+    if text.is_empty() {
+        return (None, String::new());
+    }
+    let regions = block_regions::parse(text, is_org);
+    match marker_prefix(text, &regions) {
+        Some(prefix) => (Some(prefix.to_string()), text[prefix.len()..].to_string()),
+        None => (None, text.to_string()),
+    }
 }
 
 fn classify(raw: &str, is_org: bool, regions: &BlockRegions, hide: &HidePolicy) -> Classified {
@@ -186,6 +230,15 @@ fn classify(raw: &str, is_org: bool, regions: &BlockRegions, hide: &HidePolicy) 
                 .fill(Line::Hidden);
         }
     }
+    // Planning lines are metadata too (ADR 0096): the DEADLINE/SCHEDULED a block carries belongs
+    // with its properties, not in the sentence the person is writing. Markdown only — in Org
+    // `hidden` travels WITHOUT its `:PROPERTIES:` wrapper (see `join_properties`), so a planning
+    // line placed there would be reattached INSIDE the drawer instead of after the title.
+    if !is_org && !matches!(hide, HidePolicy::Keys { .. }) {
+        for planning in &regions.planning {
+            class[line_at(planning.line.0)] = Line::Hidden;
+        }
+    }
     if is_org {
         for (index, range) in regions.property_regions.iter().enumerate() {
             let mut entries = own().filter(|p| p.region == index).peekable();
@@ -218,9 +271,33 @@ pub fn split_with(
             Line::Dropped => {}
         }
     }
+    let visible = visible.join("\n");
+    // The block's own marker is the editor's BADGE, never its text (ADR 0096). Cut it off the
+    // front of the visible text — only when that text really begins with it, so a block whose
+    // marker sits elsewhere (a heading, an indent) keeps its layout.
+    let (marker, visible) = match marker_prefix(raw, regions) {
+        Some(prefix) => {
+            // The prefix owns its terminator when the marker sits alone on the line, but `visible`
+            // joins only the VISIBLE lines — a marker line followed by a hidden property line has
+            // no `\n` left to match. Strip the prefix, else its marker part, and drop the join
+            // newline the marker's own terminator stood for.
+            if let Some(rest) = visible.strip_prefix(prefix) {
+                (Some(prefix.to_string()), rest.to_string())
+            } else if let Some(rest) = visible.strip_prefix(prefix.trim_end_matches('\n')) {
+                (
+                    Some(prefix.to_string()),
+                    rest.strip_prefix('\n').unwrap_or(rest).to_string(),
+                )
+            } else {
+                (None, visible)
+            }
+        }
+        None => (None, visible),
+    };
     EditorText {
-        visible: visible.join("\n"),
+        visible,
         hidden: hidden.join("\n"),
+        marker,
     }
 }
 
@@ -240,17 +317,24 @@ pub fn raw_to_visible_with(
 ) -> usize {
     let c = classify(raw, is_org, regions, hide);
     let target = floor_boundary(raw, raw_offset.min(raw.len()));
-    let mut visible_len = 0;
+    // The leading marker is not part of the visible text (ADR 0096): an offset inside it maps to
+    // the start of the body, and everything after it shifts left by its length — the same rule a
+    // hidden line follows.
+    let marker = marker_prefix(raw, regions).map_or(0, |p| p.len());
+    let mut visible_len = 0usize;
     let mut any_visible = false;
+    let mut first = true;
     for (&(s, e), class) in c.lines.iter().zip(&c.class) {
         let here = s <= target && target <= e;
         if *class == Line::Visible {
-            let line_start = visible_len + usize::from(any_visible);
+            let cut = if first { marker } else { 0 };
+            let line_start = (visible_len + usize::from(any_visible)).saturating_sub(cut);
             if here {
-                return line_start + (target - s);
+                return line_start + (target - s).saturating_sub(cut);
             }
+            first = false;
             any_visible = true;
-            visible_len = line_start + (e - s);
+            visible_len = line_start + (e - s).saturating_sub(cut);
         } else if here {
             return visible_len;
         }
@@ -268,18 +352,25 @@ pub fn visible_to_raw_with(
     visible_offset: usize,
 ) -> usize {
     let c = classify(raw, is_org, regions, hide);
+    let marker = marker_prefix(raw, regions).map_or(0, |p| p.len());
     let mut visible_len = 0;
     let mut any_visible = false;
+    let mut first = true;
     let mut last_end = None;
     for (&(s, e), class) in c.lines.iter().zip(&c.class) {
         if *class != Line::Visible {
             continue;
         }
+        let cut = if first { marker } else { 0 };
         let line_start = visible_len + usize::from(any_visible);
-        let line_end = line_start + (e - s);
+        let line_end = line_start + (e - s).saturating_sub(cut);
         if visible_offset <= line_end {
-            return floor_boundary(raw, s + visible_offset.saturating_sub(line_start));
+            return floor_boundary(
+                raw,
+                s + cut + visible_offset.saturating_sub(line_start),
+            );
         }
+        first = false;
         any_visible = true;
         visible_len = line_end;
         last_end = Some(e);
@@ -550,7 +641,8 @@ pub fn set_text(raw: &str, is_org: bool, text: &str) -> Result<String, String> {
     set_text_with_policy(raw, is_org, text, &HidePolicy::Builtin)
 }
 
-/// Hosts with a graph apply the same configured projection as the window.
+/// [`set_text`], with the policy's `hidden` lines retained. The marker's own handling lives in
+/// [`join_preserving`], which sees the source raw.
 pub fn set_text_with_policy(
     raw: &str,
     is_org: bool,
@@ -561,12 +653,105 @@ pub fn set_text_with_policy(
     join_preserving(text, &current.hidden, is_org, raw, hide)
 }
 
+/// Put the editor's badge back into the block as its leading prefix. A block that already carries
+/// that prefix (the join's no-op path hands back the source itself) is left alone, so the marker
+/// is never written twice. A joined buffer can open with restored METADATA — a property group that
+/// followed the LOGBOOK comes back ahead of the title — and the marker must never glue itself onto
+/// a `key::` line, so there it takes a line of its own.
+fn attach_marker(text: String, marker: Option<&str>, is_org: bool) -> String {
+    let Some(marker) = marker.filter(|m| !m.is_empty()) else {
+        return text;
+    };
+    if text.starts_with(marker) {
+        return text;
+    }
+    // The marker's own terminator belongs to a title that has none: once the body has text, the
+    // marker leads THAT line (`DOING test`), never a line of its own above it.
+    let token = marker.trim_end();
+    if text.trim().is_empty() {
+        return token.to_string();
+    }
+    // A marker may lead a TITLE, never a metadata line: a property group that the join restored
+    // ahead of the title would otherwise become `DOING owner:: Ada`, a title, not a property.
+    let candidate = if opens_with_metadata(&text, is_org) {
+        format!("{token}\n{text}")
+    } else {
+        // One separator, and never a doubled space when the body already opens with one. A leading
+        // space in a body is not content: the person typed the marker's separator into a buffer
+        // that holds the sentence alone.
+        format!("{token} {}", text.trim_start_matches([' ', '\t']))
+    };
+    // And never at the cost of the block's own data. Some first lines are not headlines the
+    // parser accepts — an Org table row is the standing example — and a marker ahead of one
+    // swallows the `:PROPERTIES:` drawer that follows it, losing the block's `id`. The marker is
+    // worth less than that, so it is dropped instead of allowed to cost it.
+    if owns_same_metadata(&candidate, &text, is_org) {
+        candidate
+    } else {
+        text
+    }
+}
+
+/// Whether `candidate` owns the same primary property keys (normalized, in order) as `without`:
+/// the test that attaching a marker did not take a property or the block's identity away. O(block).
+fn owns_same_metadata(candidate: &str, without: &str, is_org: bool) -> bool {
+    let keys = |text: &str| -> Vec<String> {
+        let regions = block_regions::parse(text, is_org);
+        let mut keys: Vec<String> = regions
+            .properties
+            .iter()
+            .filter(|p| p.primary)
+            .map(|p| property_key_norm(&p.key))
+            .collect();
+        keys.sort();
+        keys
+    };
+    keys(candidate) == keys(without)
+}
+
+/// Whether `text`'s first line is metadata rather than a title: a primary property, a planning
+/// line, or a drawer. O(block bytes).
+fn opens_with_metadata(text: &str, is_org: bool) -> bool {
+    let regions = block_regions::parse(text, is_org);
+    regions.properties.iter().any(|p| p.primary && p.line.0 == 0)
+        || regions.planning.iter().any(|p| p.line.0 == 0)
+        || regions.drawers.iter().any(|d| d.range.0 == 0)
+        // Org keeps its primary properties in a `:PROPERTIES:` wrapper, which is a property
+        // region rather than a drawer: `DOING :PROPERTIES:` would swallow the block's identity.
+        || regions.property_regions.iter().any(|r| r.0 == 0)
+}
+
 /// Text-only edits can retain the exact metadata layout of the source buffer.
 /// The projection's two strings alone cannot recover whether a hidden property
 /// preceded a visible planning line. Splice visible edits through the same
 /// source map when they touch no hidden bytes; structural replacements
 /// and explicit drawer content use the canonical join above.
+///
+/// The block's leading marker is not part of the editable text (ADR 0096). It is stripped from
+/// the submitted text — a marker the person actually typed SETS the block's marker, and typing
+/// none keeps the one `source` carries — so the join can never duplicate it (the `DOING DOING`
+/// a naive reattach produced), and Backspace/Enter act on the sentence alone.
 pub fn join_preserving(
+    visible: &str,
+    hidden: &str,
+    is_org: bool,
+    source: &str,
+    hide: &HidePolicy,
+) -> Result<String, String> {
+    let current = split(source, is_org, hide);
+    let (typed, body) = split_leading_marker(visible, is_org);
+    let joined = join_preserving_body(&body, hidden, is_org, source, hide)?;
+    // The splice hands back the source verbatim when nothing changed — marker included. A typed
+    // marker that differs IS a change, so drop the source's before attaching the new one.
+    let joined = if typed.is_some() {
+        split_leading_marker(&joined, is_org).1
+    } else {
+        joined
+    };
+    Ok(attach_marker(joined, typed.or(current.marker).as_deref(), is_org))
+}
+
+fn join_preserving_body(
     visible: &str,
     hidden: &str,
     is_org: bool,
@@ -1028,7 +1213,17 @@ mod tests {
             for raw in [drawer.to_string(), format!("DOING x\n{drawer}\nBody")] {
                 let t = split(&raw, org, &HidePolicy::Builtin);
                 assert!(!t.visible.contains(":LOGBOOK:"));
-                assert_eq!(join(&t.visible, &t.hidden, org).unwrap(), raw);
+                // The marker is its own field now (ADR 0096), so the round-trip feeds it back in
+                // front of the body the way the editor's badge does.
+                assert_eq!(
+                    join(
+                        &format!("{}{}", t.marker.as_deref().unwrap_or(""), t.visible),
+                        &t.hidden,
+                        org
+                    )
+                    .unwrap(),
+                    raw
+                );
                 assert_eq!(
                     set_text(&raw, org, &t.visible.replace("x", "new")).unwrap(),
                     raw.replace("x", "new")
@@ -1107,7 +1302,16 @@ mod tests {
 
     fn roundtrip(raw: &str, is_org: bool) {
         let t = split(raw, is_org, &HidePolicy::Builtin);
-        assert_eq!(join(&t.visible, &t.hidden, is_org).unwrap(), raw, "{raw:?}");
+        assert_eq!(
+            join(
+                &format!("{}{}", t.marker.as_deref().unwrap_or(""), t.visible),
+                &t.hidden,
+                is_org
+            )
+            .unwrap(),
+            raw,
+            "{raw:?}"
+        );
     }
 
     /// GH #721 follow-up F3: hidden rows rejoined to a block that ends in a quote go

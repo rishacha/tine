@@ -1,6 +1,6 @@
 import { msg } from "../../i18n";
 import { type Format } from "../../types";
-import { splitProps, HIDE_ALL, HIDE_ID, joinProps, BUILTIN_HIDE, splitLogbook, isEditorEmpty } from "../../editor/properties";
+import { splitProps, visibleBlockText, HIDE_ALL, HIDE_ID, joinProps, BUILTIN_HIDE, splitLogbook, isEditorEmpty } from "../../editor/properties";
 import { type ClipboardBlock, type ClipboardPayloadSlot, consumeCutGrant } from "../../clipboard";
 import { doc, Node, formatForPage, freshId, setDoc, hasLoadedIdentityCollision, loadedIdentityCollisions } from "../model";
 import { graphTransitioning } from "../../ui";
@@ -93,7 +93,7 @@ export function sanitizeOutlineIdsForPaste(
       const blockIds = clipboardIdsForBlock({ raw: node.raw, sourceFormat: format, children: [] });
       return {
         raw: blockIds.some((id) => collisions.has(id.toLowerCase()))
-          ? splitProps(node.raw, HIDE_ID, format).visible : node.raw,
+          ? visibleBlockText(node.raw, HIDE_ID, format) : node.raw,
         children: node.children.map(clean),
       };
     };
@@ -109,7 +109,7 @@ function clipboardRawForTarget(
   if (block.sourceFormat === targetFormat) {
     return preserveIds
       ? block.raw
-      : splitProps(block.raw, HIDE_ID, block.sourceFormat).visible;
+      : visibleBlockText(block.raw, HIDE_ID, block.sourceFormat);
   }
 
   // splitProps/joinProps classify metadata but deliberately do not translate
@@ -122,7 +122,12 @@ function clipboardRawForTarget(
   const translated = properties.map(({ key, value }) =>
     targetFormat === "org" ? `:${key}: ${value}` : `${key}:: ${value}`
   ).join("\n");
-  return joinProps(parts.visible, [translated, drawers].filter(Boolean).join("\n"), targetFormat);
+  // The marker is not part of the projection's text (ADR 0096): a copy carries it, and `HIDE_ALL`
+  // leaves the BODY alone here (properties are translated separately below), so it goes back in
+  // front of that body — or stands as the title when the block has no body, exactly as the block
+  // itself reads. Both format directions must agree, or a copy is not a copy.
+  const title = parts.visible ? `${parts.marker ?? ""}${parts.visible}` : (parts.marker?.trim() ?? "");
+  return joinProps(title, [translated, drawers].filter(Boolean).join("\n"), targetFormat);
 }
 
 function clipboardCollapsed(block: ClipboardBlock): boolean {

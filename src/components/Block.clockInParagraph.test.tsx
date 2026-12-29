@@ -325,9 +325,11 @@ describe("typing DOING keeps the caret on the task line (GH #741)", () => {
       for (const ch of "DOING test") typeChar(textarea!, ch);
       const raw = doc.byId[blockId].raw;
       expect(raw).toMatch(/^DOING test\n:LOGBOOK:\nCLOCK: \[\d{4}-\d\d-\d\d \w{3} \d\d:\d\d:\d\d\]\n:END:$/);
-      expect(textarea!.value()).toBe("DOING test");
-      expect(textarea!.selection()[0]).toBe("DOING test".length);
-      expect(textarea!.selection()[1]).toBe("DOING test".length);
+      // The marker is the editor's badge, not its text (ADR 0096): the buffer is the title alone,
+      // and its caret sits at the end of what the person typed there.
+      expect(textarea!.value()).toBe("test");
+      expect(textarea!.selection()[0]).toBe("test".length);
+      expect(textarea!.selection()[1]).toBe("test".length);
     } finally {
       dispose();
     }
@@ -338,7 +340,8 @@ describe("typing DOING keeps the caret on the task line (GH #741)", () => {
     try {
       for (const ch of "DOING test") typeChar(textarea!, ch);
       expect(doc.byId[blockId].raw).toMatch(/^DOING test\n:LOGBOOK:\nCLOCK: \[[^\]]+\]\n:END:$/);
-      expect(textarea!.selection()[0]).toBe("DOING test".length);
+      expect(textarea!.value()).toBe("test");
+      expect(textarea!.selection()[0]).toBe("test".length);
     } finally {
       dispose();
     }
@@ -347,12 +350,18 @@ describe("typing DOING keeps the caret on the task line (GH #741)", () => {
   it("a caret inside the title survives the clock-in of a longer task", () => {
     const { textarea, blockId, dispose } = mountPage("TODO task", true);
     try {
+      // The marker is the editor's badge, not its text (ADR 0096), so the buffer is the title
+      // alone: the marker growing from `TODO` to the longer `DOING` cannot move a caret inside it.
       textarea!.select(0, 4);
-      for (const ch of "DOING") typeChar(textarea!, ch); // select "TODO", type over it
+      textarea!.element.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
       expect(doc.byId[blockId].raw).toMatch(/^DOING task\n:LOGBOOK:\nCLOCK: \[[^\]]+\]\n:END:$/);
-      expect(textarea!.selection()[0]).toBe(5);
+      expect(textarea!.value()).toBe("task");
+      // The marker change touched the badge, not the title: the selection inside it survives whole.
+      expect(textarea!.selection()).toEqual([0, 4]);
+      // …and text typed at its end still lands in the title, on the task line — never after :END:.
+      textarea!.select(4, 4);
       typeChar(textarea!, "!");
-      expect(doc.byId[blockId].raw).toMatch(/^DOING! task\n:LOGBOOK:/);
+      expect(doc.byId[blockId].raw).toMatch(/^DOING task!\n:LOGBOOK:/);
     } finally {
       dispose();
     }
@@ -375,11 +384,13 @@ describe("a command marker change keeps its clock change when you keep typing (G
       for (const ch of "测试") typeChar(textarea!, ch);
       ctrlEnter(textarea!);
       await flush();
-      expect(textarea!.value()).toBe("TODO 测试");
+      expect(textarea!.value()).toBe("测试");
       ctrlEnter(textarea!);
       await flush();
-      expect(textarea!.value()).toBe("DOING 测试");
-      expect(textarea!.selection()).toEqual([8, 8]);
+      // The marker is the editor's badge (ADR 0096): the buffer holds the title, and the caret
+      // stays at the end of it across a marker change.
+      expect(textarea!.value()).toBe("测试");
+      expect(textarea!.selection()).toEqual([2, 2]);
       const clocked = doc.byId[blockId].raw;
       expect(logbookInfo(clocked, format).rows).toHaveLength(1);
       textarea!.keydown({ key: "Enter" });
@@ -407,12 +418,14 @@ describe("a command marker change keeps its clock change when you keep typing (G
         if (done) {
           ctrlEnter(textarea!);
           await flush();
-          expect(textarea!.value()).toBe("DONE first second");
+          expect(textarea!.value()).toBe("first second");
           expect(logbookInfo(doc.byId[blockId].raw, format).rows[0].end).not.toBeNull();
         }
         const prefix = done ? "DONE first " : "DOING first ";
         const drawer = doc.byId[blockId].raw.slice(doc.byId[blockId].raw.indexOf("\n"));
-        textarea!.select(prefix.length);
+        // The buffer is the title alone, so the mid-title caret is "first ".length — the marker's
+        // own `prefix` length belongs to the raw the split must produce.
+        textarea!.select("first ".length);
         textarea!.keydown({ key: "Enter" });
         await flush();
         expect(doc.byId[blockId].raw).toBe(prefix + drawer);
@@ -430,7 +443,7 @@ describe("a command marker change keeps its clock change when you keep typing (G
       textarea!.select(11, 11);
       ctrlEnter(textarea!);
       await flush();
-      expect(textarea!.value()).toBe("DONE taskA");
+      expect(textarea!.value()).toBe("taskA");
       typeChar(textarea!, "x");
       expect(doc.byId[blockId].raw).toMatch(/^DONE taskAx\n:LOGBOOK:\nCLOCK: \[2026-10-21 Wed 08:00:00\]--\[[^\]]+\] =>\s+\d{2,}:\d\d:\d\d\n:END:$/);
     } finally {

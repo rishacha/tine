@@ -1,5 +1,5 @@
 import { doc, formatForBlock, pageByName } from "../model";
-import { hideKeys, splitProps } from "../../editor/properties";
+import { hideKeys, visibleBlockText } from "../../editor/properties";
 import { type ClipboardPayloadData, type ClipboardSourcePage, type ClipboardBlock, CLIPBOARD_PAYLOAD_MAX_BLOCKS, CLIPBOARD_PAYLOAD_MAX_RAW_BYTES } from "../../clipboard";
 import { pageInstanceGeneration } from "../instance";
 import { stampCutSource } from "../host/wiring";
@@ -26,11 +26,11 @@ export function blockSubtreeMarkdown(
   const format = formatForBlock(id);
   const strip = stripId || stripCollapsed;
   const raw = strip
-    ? splitProps(
+    ? visibleBlockText(
         n.raw,
         hideKeys([...(stripId ? ["id"] : []), ...(stripCollapsed ? ["collapsed"] : [])]),
         format,
-      ).visible
+      )
     : n.raw;
   const out = markdownBlockLines(raw, level);
   for (const c of n.children) {

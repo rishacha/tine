@@ -125,7 +125,7 @@ impl Header {
     /// lsdoc accepted `marker`/`priority` as the first tokens of the block, so
     /// the first match of each accepted text IS that token: only skipped
     /// whitespace (and a Markdown heading prefix) can precede it. O(block bytes).
-    fn locate(&mut self, raw: &str) {
+    pub fn locate(&mut self, raw: &str) {
         let mut from = 0;
         if let Some(marker) = &self.marker {
             if let Some(at) = raw.find(marker.as_str()) {

@@ -34,5 +34,7 @@ it("review Org quote retains drawer ownership", () => {
   const out = joinProps("> quoted", parts.hidden, "org", raw);
   expect(splitProps(out, BUILTIN_HIDE, "org").visible).toBe("> quoted");
   const next = joinProps("new", splitProps(out, BUILTIN_HIDE, "org").hidden, "org", out);
-  expect(splitProps(next, BUILTIN_HIDE, "org")).toEqual({ visible: "new", hidden: drawer });
+  // The marker travels in its own field (ADR 0096) and now survives the re-join, so the split
+  // names it: the block's text is marker + visible.
+  expect(splitProps(next, BUILTIN_HIDE, "org")).toEqual({ marker: "DOING ", visible: "new", hidden: drawer });
 });

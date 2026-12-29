@@ -120,7 +120,7 @@ import { EditorAutocomplete } from "./EditorAutocomplete";
 import { parserReady } from "../render/parse";
 import { BlockReferences } from "./BlockReferences";
 import { editorCommandFor, isPermittedTabGesture, isTabLikeEvent } from "../keybindings";
-import { cycleMarkerSmart } from "../editor/repeat";
+import { cycleMarkerEdit } from "../editor/marker";
 import { leadingMarker, setMarker } from "../editor/marker";
 import { registerTransientLayer } from "../transientLayers";
 import { templateToOutline, prepareTemplateVars } from "../editor/templateVars";
@@ -2223,12 +2223,11 @@ export function Editor(props: { id: string; propertySession?: ReturnType<typeof 
     return true;
   };
   const cycleTodoCmd = () => {
-    const start = ref.selectionStart;
-    const { raw: newRaw, delta } = cycleMarkerSmart(ref.value, workflow(), pageFmt());
-    commit(newRaw);
-    const pos = Math.max(0, start + delta);
+    const edit = cycleMarkerEdit(node().raw, workflow(), { start: ref.selectionStart, end: ref.selectionEnd });
+    const before = ref.value;
+    commit(edit.raw);
     queueMicrotask(() => {
-      syncTextareaToStore(ref, newRaw, textareaValue(), pos);
+      syncTextareaToStore(ref, before, textareaValue(), edit.start, edit.end);
       autosize();
     });
   };

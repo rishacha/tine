@@ -187,15 +187,18 @@ describe("caretInFence", () => {
 describe("org :PROPERTIES: drawer hiding (GH #37)", () => {
   it("hides an id-only drawer entirely (wrapper + line)", () => {
     const raw = "TODO Task\n:PROPERTIES:\n:id: abc-123\n:END:";
-    const { visible, hidden } = splitProps(raw, BUILTIN_HIDE, "org");
-    expect(visible).toBe("TODO Task");
+    const { visible, hidden, marker } = splitProps(raw, BUILTIN_HIDE, "org");
+    // ADR 0096: the leading marker is the editor's BADGE, not its text, so it leaves the
+    // projection and travels in its own field — the block's text is marker + visible.
+    expect(marker).toBe("TODO ");
+    expect(visible).toBe("Task");
     expect(hidden).toBe(":id: abc-123");
   });
 
   it("round-trips an id-only drawer back to canonical position", () => {
     const raw = "TODO Task\n:PROPERTIES:\n:id: abc-123\n:END:";
-    const { visible, hidden } = splitProps(raw, BUILTIN_HIDE, "org");
-    expect(joinProps(visible, hidden, "org")).toBe(raw);
+    const { visible, hidden, marker } = splitProps(raw, BUILTIN_HIDE, "org");
+    expect(joinProps(`${marker ?? ""}${visible}`, hidden, "org")).toBe(raw);
   });
 
   it("keeps the drawer + user props visible, hiding only the built-in id line", () => {
@@ -210,9 +213,11 @@ describe("org :PROPERTIES: drawer hiding (GH #37)", () => {
 
   it("groups a freshly reattached drawer after SCHEDULED/DEADLINE planning lines", () => {
     const raw = "TODO Task\nSCHEDULED: <2026-07-07 Tue>\n:PROPERTIES:\n:id: x\n:END:\nbody";
-    const { visible, hidden } = splitProps(raw, BUILTIN_HIDE, "org");
-    expect(visible).toBe("TODO Task\nSCHEDULED: <2026-07-07 Tue>\nbody");
-    expect(joinProps(visible, hidden, "org")).toBe(raw);
+    const { visible, hidden, marker } = splitProps(raw, BUILTIN_HIDE, "org");
+    // Org keeps its planning line visible: only Markdown hides planning lines (a `hidden` entry
+    // there would be reattached inside the drawer).
+    expect(visible).toBe("Task\nSCHEDULED: <2026-07-07 Tue>\nbody");
+    expect(joinProps(`${marker ?? ""}${visible}`, hidden, "org")).toBe(raw);
   });
 
   it("leaves a block with no drawer untouched", () => {
@@ -239,9 +244,10 @@ describe("org :PROPERTIES: drawer hiding (GH #37)", () => {
 
   it("hides a :LOGBOOK: drawer and rejoins it outside the property drawer (GH #741)", () => {
     const raw = "DONE Ship\n:LOGBOOK:\nCLOCK: [2026-07-07 Tue 09:00]\n:END:";
-    const { visible, hidden } = splitProps(raw, BUILTIN_HIDE, "org");
-    expect(visible).toBe("DONE Ship");
-    expect(joinProps(visible, hidden, "org")).toBe(raw);
+    const { visible, hidden, marker } = splitProps(raw, BUILTIN_HIDE, "org");
+    expect(marker).toBe("DONE ");
+    expect(visible).toBe("Ship");
+    expect(joinProps(`${marker ?? ""}${visible}`, hidden, "org")).toBe(raw);
   });
 });
 

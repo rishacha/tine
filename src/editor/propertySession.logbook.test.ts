@@ -26,9 +26,14 @@ it.each(["md", "org"] as const)("a supplied LOGBOOK wins across subsequent edits
   const joined = session.join(replacement, parts.hidden, old, BUILTIN_HIDE, format);
   expect(joined).toBe(replacement);
   const next = session.split(joined, BUILTIN_HIDE, format);
-  expect(next.visible).toBe(replacement); // supplied content stays in this active editor
+  // The block's text is marker + visible: the marker is the editor's badge (ADR 0096), so the
+  // supplied content is whole when the two are put back together.
+  expect(`${next.marker ?? ""}${next.visible}`).toBe(replacement); // supplied content stays in this active editor
   expect(session.join(next.visible.replace("new", "newer"), next.hidden, joined, BUILTIN_HIDE, format)).toBe(replacement.replace("new", "newer"));
-  expect(splitProps(old, HIDE_ID, format).visible).toBe(old); // whole-block copy retains clocks
+  // HIDE_ID keeps everything but the id — the clocks, and the marker its badge shows (the copy's
+  // text is marker + visible, exactly as the block reads).
+  const copied = splitProps(old, HIDE_ID, format);
+  expect(`${copied.marker ?? ""}${copied.visible}`).toBe(old); // whole-block copy retains clocks
   session.begin(); // exit/reentry uses the normal hidden projection
   expect(session.split(joined, BUILTIN_HIDE, format).visible).not.toContain("LOGBOOK");
 });
