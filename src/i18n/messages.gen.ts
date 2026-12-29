@@ -2513,6 +2513,7 @@ export interface MessageArgs {
   "render-image-preview-unavailable": {};
   "render-image-removed-from-this-block-but-its-file-couldn-t-be-moved-to-the-trash": { "detail": string | number };
   "render-image-removed-from-this-block-the-file-stays-in-assets-because-it-is-still-used-elsewhere": {};
+  "render-map-attribution": {};
   "render-map-open-in-openstreetmap": {};
   "render-map-tiles-unavailable": {};
   "render-more-blocks": { "count": string | number };

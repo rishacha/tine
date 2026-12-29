@@ -83,6 +83,11 @@ const CLASSIFIED: Record<string, string> = {
   "src/conflictQueue.ts#conflictInventory": "cleared by clearOnBindingInvalidated; its merge/discard/resolve writes capture bindingOwner at the click",
   "src/ui.ts#switcherMode": "Ctrl-K mode enum (matches only through the literal \"current-page\")",
   "src/workspaces.ts#workspaceList": "clearWorkspaces() on a switch; every workspace write captures bindingOwner",
+  // The map square's hover anchor (ADR 0098): a place — two coordinates and the value's own
+  // words — plus the viewport rect its trigger reported. Read by the ONE `<MapHoverCard>` to draw
+  // a preview; it takes no pointer events, no reader writes the graph, and the card is closed on
+  // pointer-leave, on blur and whenever the surface's own state moves.
+  "src/map/hover.ts#hover": "a place (coordinates and the value's own words) plus a viewport rect; hover/focus only, closed on leave/blur, and its card links rather than writes",
 };
 
 // A type that can hold a block id, page name, uuid or a target object.
@@ -323,6 +328,7 @@ const CLASSIFIED_CONSUMERS: Record<string, string> = {
   "src/capture.tsx#datePicker": "sizes the capture window while a picker is open; no write",
   "src/document/edits/queryFoldOption.ts#reports": "counts per block id of query macros reporting an authored :collapsed? default; read only to choose which fold value a caller-named block shows or is written with, never as a held write target; graphScopedSignal clears it on a graph switch and each macro releases its own report",
   "src/conflictPolicy.ts#heldChanges": "held external changes (always ask); Reload from disk re-dispatches the change through applyGraphChange, which drops a change of another binding generation and only re-reads disk; no graph write",
+  "src/calendar/CalendarPreview.tsx#calendarPreview": "draws the card for the hovered or focused record; the card takes no pointer events and never writes the graph (the chip under it stays the click target), and graphScopedSignal clears the anchor at a graph switch",
 };
 
 describe("graph-scoped UI state (I-20)", () => {

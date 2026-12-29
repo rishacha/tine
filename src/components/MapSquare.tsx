@@ -1,6 +1,7 @@
 import { For, Show, createSignal, type JSX } from "solid-js";
 import { t } from "../i18n";
 import { OSM_ATTRIBUTION_URL, formatGeoPoint, osmPageUrl, tileSquare, type GeoPoint } from "../map/geo";
+import { ExternalLink } from "./ExternalLink";
 import "./mapSquare.css";
 
 /** The embedded map square (ADR 0098): the tiles around one place, that place marked at
@@ -41,16 +42,11 @@ export function MapSquare(props: {
       <Show
         when={!offline()}
         fallback={
-          <a
-            class="map-square-fallback"
-            href={osmPageUrl(props.point, plan().zoom)}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <ExternalLink class="map-square-fallback" dest={osmPageUrl(props.point, plan().zoom)}>
             <span class="map-square-fallback-note">{t("render-map-tiles-unavailable")}</span>
             <span class="map-square-fallback-point">{title()}</span>
             <span class="map-square-fallback-open">{t("render-map-open-in-openstreetmap")}</span>
-          </a>
+          </ExternalLink>
         }
       >
         <div class="map-square-tiles">
@@ -71,13 +67,15 @@ export function MapSquare(props: {
         </div>
         <span class="map-square-marker" aria-hidden="true" />
       </Show>
-      <a
-        class="map-square-attribution"
-        href={OSM_ATTRIBUTION_URL}
-        target="_blank"
-        rel="noreferrer"
-        onPointerDown={(event) => event.stopPropagation()}
-      >© OpenStreetMap</a>
+      {/* Both outbound links go through the app's ONE door for graph-authored hrefs (I-22): the
+          click opens natively and a refusal is shown, while the href stays for copying. The
+          attribution is wrapped — layout-neutrally — so a pointer resting on it does not leave
+          the value that asked for the square and close the card. */}
+      <span onPointerDown={(event) => event.stopPropagation()}>
+        <ExternalLink class="map-square-attribution" dest={OSM_ATTRIBUTION_URL}>
+          {t("render-map-attribution")}
+        </ExternalLink>
+      </span>
     </div>
   );
 }
