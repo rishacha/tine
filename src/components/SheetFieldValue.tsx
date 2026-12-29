@@ -10,6 +10,7 @@ import { blockRefTarget, refBatchRevision, resolveBlockBatched } from "../resolv
 import { internalLinkDest } from "../linkGesture";
 import { focusedPaneId } from "../panes";
 import { InlineText, PageRef } from "../render/inline";
+import { visibleBody } from "../render/block";
 import { facetsFromDto, facetsOf } from "../render/facets";
 import { isFormulaField, type FieldId, type FieldValue } from "../sheet/fields";
 import { isShowsProperty, scalarFieldType, type FieldType } from "../sheet/config";
@@ -147,13 +148,19 @@ export function FieldValueView(props: {
    *  expense is still `TODO` reads as a scheduled cost, and the same column reads as the fact once
    *  that expense is `DONE` — one column, and the record itself says which. */
   const estimate = () => facets()?.done === false && marker() !== null;
-  /** What the link's tooltip says: the record's own name, which the value alone may not carry. */
+  /** What the link's tooltip says: the record's own name, which the value alone may not carry. A
+   *  block this store holds says its OWN first line — a ticket's number, an expense's quote — never
+   *  the `((uuid))` the file writes; one only the resolver answered says the path it knows; and a
+   *  value neither can name keeps the text it wrote. */
   const targetTitle = (): string | undefined => {
     const found = target();
     if (!found) return undefined;
     if (found.kind === "page") return found.page;
     const resolved = props.resolveRef?.(found.id);
-    return resolved?.kind === "resolved" ? resolved.path : (group()?.path ?? props.value?.text);
+    if (resolved?.kind === "resolved") return resolved.path;
+    const live = docNode(found.id);
+    if (live) return visibleBody(live.raw, formatForBlock(found.id))[0] ?? found.id;
+    return group()?.path ?? props.value?.text;
   };
   /** Follow the reference: the block on its page, or the page itself. */
   const openTarget = (e: MouseEvent) => {

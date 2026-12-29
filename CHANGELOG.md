@@ -39,6 +39,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ### Fixed
 
+- **A reference cell's tooltip names the record, not its id.** A cell that shows a property of the
+  record it names (`expense=number:amount`, `confirmation=text:confirmation`) wore the raw
+  `((uuid))` as its tooltip while the cell itself printed the amount or the number. A block this
+  store holds now says its own first line — the ticket's number, the expense's quote — and only a
+  record neither the store nor the resolver can name keeps the text the value wrote.
 - **A reference to a record outside the opened page is still a clickable reference.** An `expense`
   column cell prints the referenced expense's amount and follows a click to it — but the cells that
   have to be *read* are the ones whose record lives elsewhere (a booking's expense homed on the day

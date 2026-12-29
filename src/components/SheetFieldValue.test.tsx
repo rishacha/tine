@@ -226,6 +226,45 @@ it("re-asks for a reference the graph epoch retired, instead of freezing the raw
   }
 });
 
+// The same mechanism carries a ticket (ADR 0099): the booking names a `#ticket` block and the column
+// shows that block's OWN `confirmation` — `confirmation=text:confirmation` — while the cell stays
+// the link to the ticket. One reference, one hop, no second copy of the number.
+it("shows a TEXT property of the record the cell names, and stays the link to it", () => {
+  setDoc({
+    byId: {
+      ticket: { id: "ticket", raw: "PNR X8T2K\ntags:: ticket\nconfirmation:: PNR X8T2K", collapsed: false, parent: null, page: "South India trip", children: [] },
+    },
+    pages: [
+      { name: "South India trip", kind: "page", title: "South India trip", preBlock: null, roots: ["ticket"], format: "md", readOnly: false, guide: false },
+    ],
+    feed: ["South India trip"],
+    loaded: true,
+  });
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => (
+    <FieldValueView
+      field="prop:confirmation"
+      fieldType={{ shows: "text", property: "confirmation" }}
+      value={{ raw: formatBlockRefValue("ticket"), text: formatBlockRefValue("ticket") }}
+      page="South India trip"
+    />
+  ), root);
+  try {
+    const link = root.querySelector<HTMLElement>(".sheet-ref-link")!;
+    expect(link).not.toBeNull();
+    expect(link.textContent).toBe("PNR X8T2K");
+    expect(link.dataset.sheetRefLink).toBe("ticket");
+    // The tooltip names the record, never the `((uuid))` the file writes.
+    expect(link.title).toBe("PNR X8T2K");
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(opened.openRefTarget).toHaveBeenCalledTimes(1);
+    expect(opened.openRefTarget.mock.calls[0][0]).toMatchObject({ uuid: "ticket" });
+  } finally {
+    dispose();
+  }
+});
+
 // A place IS a page (ADR 0098/0099): the page owns the coordinates and carries a `{{map}}` block,
 // and a record names it (`location:: [[Fort Kochi]]`). The NAME is the value's own words, so the
 // cell reads as the place — and is the link to that page — before the page is anywhere near the
