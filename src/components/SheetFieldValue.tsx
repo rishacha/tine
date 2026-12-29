@@ -1,6 +1,9 @@
 import { For, Match, Show, Switch, createMemo, type JSX } from "solid-js";
-import { formatForPage } from "../document";
-import type { RefResolution } from "../vocab/refValue";
+import { blockRef, formatForPage } from "../document";
+import { parseBlockRefValue, type RefResolution } from "../vocab/refValue";
+import { openRefTarget } from "../blockRefActions";
+import { internalLinkDest } from "../linkGesture";
+import { focusedPaneId } from "../panes";
 import { InlineText, PageRef } from "../render/inline";
 import { isFormulaField, type FieldId, type FieldValue } from "../sheet/fields";
 import { type FieldType } from "../sheet/config";
@@ -35,6 +38,18 @@ export function FieldValueView(props: {
    *  square, so a bare coordinate pair in a text column stays text (ADR 0098). */
   const geoPlace = () =>
     props.fieldType === "geo" ? parseGeoValue(props.value?.raw ?? props.value?.text ?? "") : null;
+  /** A `ref` cell whose value RESOLVES names a block, so the cell IS the link to it (ADR 0086):
+   *  the job of a reference column — an expense column, a booking's own expense — is to take you
+   *  to the record, not to spell out where it lives. A value that does NOT resolve (no vocabulary
+   *  configured, or its page is not loaded) keeps the raw `((id))` and the picker, so the cell
+   *  never claims a link it cannot follow. */
+  const refTarget = () => {
+    if (!(props.field.startsWith("prop:") && props.fieldType === "ref")) return null;
+    const id = parseBlockRefValue(props.value?.raw ?? "");
+    if (!id) return null;
+    const resolved = props.resolveRef?.(id) ?? null;
+    return resolved?.kind === "resolved" ? { id } : null;
+  };
   const stopControlDoubleClick = (e: MouseEvent) => {
     if (!props.onControlClick) return;
     e.preventDefault();
@@ -171,8 +186,30 @@ export function FieldValueView(props: {
       </Match>
       <Match when={is("inline")}>
         {(v) => (
-          <Show when={pageChip()} fallback={<InlineText text={v().text} format={formatForPage(props.page)} />}>
-            <span class="sheet-page-link" onClick={openHome}>{v().text}</span>
+          <Show
+            when={refTarget()}
+            fallback={
+              <Show when={pageChip()} fallback={<InlineText text={v().text} format={formatForPage(props.page)} />}>
+                <span class="sheet-page-link" onClick={openHome}>{v().text}</span>
+              </Show>
+            }
+          >
+            {/* The reference the cell names: the path the resolver gave IS the text, and the
+                cell follows it on a click (shift/ctrl/meta reach the sidebar, a pane or a new
+                tab through the app's own link gesture). Editing the reference stays where it
+                was — a double-click, or the cell's own handle. */}
+            {(target) => (
+              <span
+                class="sheet-page-link sheet-ref-link"
+                data-sheet-ref-link={target().id}
+                title={v().text}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  openRefTarget(blockRef(target().id), internalLinkDest(e), focusedPaneId());
+                }}
+              >{v().text}</span>
+            )}
           </Show>
         )}
       </Match>
