@@ -3,7 +3,7 @@ import { blockAccentColor } from "../blockColors";
 import { validZone, zoneLabel } from "../appZone";
 import type { FormulaEvalRow } from "../sheet/formulaEval";
 import { recordFacets, tableRowTitle } from "../sheet/tableFields";
-import { dayTimeInAppFrame, dayTimeOfIso, instantOfRecorded, minutesOfDay, type DayKey, type DayTime } from "./dates";
+import { dayTimeInAppFrame, dayTimeOfIso, instantOfRecorded, minutesOfDay, MINUTES_PER_DAY, type DayKey, type DayTime } from "./dates";
 
 /** One configured calendar source: a query whose rows appear on the calendar.
  *  v1 reads the notes through the same query path a sheet does (ADR 0030/0084), so the
@@ -390,6 +390,12 @@ export interface TimedLane {
   /** True when the record names no end time: the length is a display default, not a
    *  recorded duration, and the view marks it as such rather than implying a length. */
   open: boolean;
+  /** Which END of a multi-day record this bar is, when it is one: `"start"` is a stay's
+   *  check-in day (its time to midnight), `"end"` its check-out day (midnight to its time),
+   *  and null for the record's own single day. A bar on an end is a SEGMENT of a span, not
+   *  the record's own day — so a drag must not be written as an edit of that record's start
+   *  date (the view withholds the gesture; the span is edited on its block or its band chip). */
+  edge: "start" | "end" | null;
   /** The lane this item occupies, and how many lanes share the day (§6.8 overlap). */
   lane: number;
   lanes: number;
@@ -401,17 +407,39 @@ export const OPEN_ITEM_MINUTES = 30;
 /** Where an item's time puts it on a day's hour line. A single-day timed item runs from
  *  its time to its end time; one with no end gets the display default and `open`. A day the
  *  item is merely DUE on draws the DEADLINE's own time instead — the due date is a projection
- *  that shows up, and it may not claim the slot of a day the block does not own. */
-function minutesOnDay(event: CalendarEvent, day: DayKey): { from: number; to: number; open: boolean } | null {
-  const own = day === event.start && day === event.end;
-  const time = own ? event.time : day === event.deadline ? event.deadlineTime : null;
-  if (time === null) return null;
-  const from = minutesOfDay(time);
-  if (from === null) return null;
-  // Only the item's OWN day carries an end time; a deadline names none.
-  const end = own ? minutesOfDay(event.endTime) : null;
-  const to = end !== null && end > from ? end : from + OPEN_ITEM_MINUTES;
-  return { from, to, open: end === null || end <= from };
+ *  that shows up, and it may not claim the slot of a day the block does not own.
+ *
+ *  A TIMED SPAN (a stay, a flight that crosses midnight) has a clock position on the two days
+ *  that OWN its ends and none in between: its first day runs from its own time to the end of
+ *  that day, its last day from the start of the day to its own end time, and a day it merely
+ *  covers has no hour to be at — that one keeps the all-day band's run of days. So the grid
+ *  and the band never draw the same item on the same day, and a hotel's check-in and
+ *  check-out are read in the grid where they happen instead of only as a band chip. A span
+ *  with no clock at an end has no hour line at that end (an all-day span is the band's). */
+function minutesOnDay(event: CalendarEvent, day: DayKey): { from: number; to: number; open: boolean; edge: "start" | "end" | null } | null {
+  // The item's own day, when it is one day: its time to its end time, or the display default.
+  if (day === event.start && day === event.end) {
+    const from = minutesOfDay(event.time);
+    if (from === null) return null;
+    const end = minutesOfDay(event.endTime);
+    const to = end !== null && end > from ? end : from + OPEN_ITEM_MINUTES;
+    return { from, to, open: end === null || end <= from, edge: null };
+  }
+  // A day the item is only DUE on draws the deadline's clock, never a length of its own.
+  if (day === event.deadline) {
+    const from = minutesOfDay(event.deadlineTime);
+    return from === null ? null : { from, to: from + OPEN_ITEM_MINUTES, open: true, edge: null };
+  }
+  // The span's own ends: the first day to midnight, the last day from midnight.
+  if (day === event.start && day < event.end) {
+    const from = minutesOfDay(event.time);
+    return from === null ? null : { from, to: MINUTES_PER_DAY, open: false, edge: "start" };
+  }
+  if (day === event.end && day > event.start) {
+    const to = minutesOfDay(event.endTime);
+    return to === null ? null : { from: 0, to, open: false, edge: "end" };
+  }
+  return null;
 }
 
 /** The timed items of one day, placed and given side-by-side lanes so overlapping items
@@ -419,7 +447,7 @@ function minutesOnDay(event: CalendarEvent, day: DayKey): { from: number; to: nu
  *  items: an isolated item keeps the full column width even when another part of the day
  *  is busy. O(items log items). */
 export function timedLanes(events: readonly CalendarEvent[], day: DayKey): TimedLane[] {
-  const placed: { event: CalendarEvent; from: number; to: number; open: boolean }[] = [];
+  const placed: { event: CalendarEvent; from: number; to: number; open: boolean; edge: "start" | "end" | null }[] = [];
   for (const event of events) {
     const position = minutesOnDay(event, day);
     if (position) placed.push({ event, ...position });
@@ -460,7 +488,9 @@ export function timedLanes(events: readonly CalendarEvent[], day: DayKey): Timed
 /** The items a day shows in the ALL-DAY band (§6.9): an item with a bare date on every day
  *  it touches, a MULTI-DAY item on every day it covers — a trip reads as one run of days —
  *  and an item that is DUE that day, which is a projection showing up rather than a second
- *  block (ADR 0091). Nothing is drawn both in the band and on the same day's hour line. */
+ *  block (ADR 0091). Nothing is drawn both in the band and on the same day's hour line: a
+ *  timed span's OWN end days are the grid's (`minutesOnDay`), so what lands here is the
+ *  middle of a stay and every day of a span that names no clock at all. */
 export function bandEvents(events: readonly CalendarEvent[], day: DayKey): CalendarEvent[] {
   return events
     .filter((event) => {

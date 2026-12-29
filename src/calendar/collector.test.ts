@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { rawText } from "../i18n";
 import { setGraphZone } from "../journal";
 import { bandEvents, calendarEvents, deadlineFlags, eventsByDay, mergeCalendarEvents, pageDayEvents, timedLanes, appearsOn, dueOnly, DEFAULT_CALENDAR_SOURCES, TAG_SOURCE_PREFIX, sourceTagName, titleWithoutTag, type CalendarSource } from "./collector";
-import { dayKeyOfIso, minutesOfDay } from "./dates";
+import { dayKeyOfIso, MINUTES_PER_DAY, minutesOfDay } from "./dates";
 import type { FormulaEvalRow } from "../sheet/formulaEval";
 
 const SOURCE: CalendarSource = { id: "tasks", label: rawText("Task"), query: "(task)" };
@@ -211,6 +211,26 @@ describe("calendar collector (phase 3.3–3.5)", () => {
     expect(timedLanes(events, day("2027-05-11")).map((lane) => lane.event.id)).toEqual(["m"]);
     expect(bandEvents(events, day("2027-05-14"))).toEqual([]);
   });
+  it("gives a TIMED span the hour grid on the two days that own its ends, and the band between", () => {
+    const events = mergeCalendarEvents([
+      ...calendarEvents([row("stay", "Ginger Mysuru", { properties: [["start", "2027-02-14 14:00"], ["end", "2027-02-17 11:00"]] })], SOURCE),
+    ]);
+    expect(events[0]).toMatchObject({ start: day("2027-02-14"), end: day("2027-02-17"), time: "14:00", endTime: "11:00", allDay: false });
+    // The check-in day runs from its own time to the end of the day; the check-out day from
+    // midnight to its own time. Neither is a display default: the record names both ends. Each
+    // is a SEGMENT (an `edge`), never the record's own day, so its drag is withheld.
+    expect(timedLanes(events, day("2027-02-14")).map((lane) => [lane.event.id, lane.from, lane.to, lane.open, lane.edge]))
+      .toEqual([["stay", 14 * 60, MINUTES_PER_DAY, false, "start"]]);
+    expect(timedLanes(events, day("2027-02-17")).map((lane) => [lane.event.id, lane.from, lane.to, lane.open, lane.edge]))
+      .toEqual([["stay", 0, 11 * 60, false, "end"]]);
+    // The days it merely covers are the band's run of days — and no day is ever both.
+    expect(bandEvents(events, day("2027-02-15")).map((e) => e.id)).toEqual(["stay"]);
+    expect(bandEvents(events, day("2027-02-16")).map((e) => e.id)).toEqual(["stay"]);
+    expect(bandEvents(events, day("2027-02-14"))).toEqual([]);
+    expect(bandEvents(events, day("2027-02-17"))).toEqual([]);
+  });
+
+
   it("keeps a page's own block on the page when its date names another day (ADR 0091)", () => {
     const today = day("2026-12-15");
     const rows = [row("b1", "Tomorrow's thing", { properties: [["at", "2026-12-16 09:30"]] })];

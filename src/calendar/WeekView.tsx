@@ -184,8 +184,12 @@ export function WeekView(props: {
                     timed={place(lane)}
                     // A bar on the day the block is DUE is the deadline's projection, so it is
                     // neither grabbable nor resizable here (the deadline's own chip edits it).
-                    onGrab={dueOnly(lane.event, column.day) ? undefined : (e) => gesture.grab(lane.event, "move", e)}
-                    onResize={dueOnly(lane.event, column.day) ? undefined : (edge, e) => gesture.grab(lane.event, edge, e)}
+                    // The same goes for a SEGMENT of a span — a stay's check-in or check-out day:
+                    // it is not the record's own day, and a move would rewrite the record's start
+                    // date rather than the end the bar stands for. A span is edited on its block
+                    // or on its all-day chip, which still marks it on every day it spans.
+                    onGrab={dueOnly(lane.event, column.day) || lane.edge !== null ? undefined : (e) => gesture.grab(lane.event, "move", e)}
+                    onResize={dueOnly(lane.event, column.day) || lane.edge !== null ? undefined : (edge, e) => gesture.grab(lane.event, edge, e)}
                   />
                 )}
               </For>
