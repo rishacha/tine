@@ -10,12 +10,13 @@
 import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
 import { msg, render, t } from "../i18n";
 import { parseIsoDateLike } from "../sheet/typed";
-import { blockPageReadOnly, blockProperty, node as docNode, setBlockProperty, withUndoUnit } from "../document";
+import { blockPageReadOnly, blockProperty, formatForBlock, node as docNode, setBlockProperty, setRaw, withUndoUnit } from "../document";
 import { isRenderHiddenProp, propertyKeyNorm } from "../render/block";
 import type { Facets } from "../render/facets";
 import { graphMeta } from "../graphSession";
 import { SHEET_VIEWS, builtinTypeLabel, fieldTypeLabel, type FieldType, type SheetView } from "../sheet/config";
-import { cycleField, fieldLabel, readField } from "../sheet/fields";
+import { cycleField, fieldLabel, readField, writeFieldVisibly } from "../sheet/fields";
+import { editBlock } from "../render/parse";
 import { openDatePicker } from "../ui";
 import { journalTitleForDate } from "../journal";
 import { PageRef } from "../render/inline";
@@ -23,7 +24,8 @@ import { pushToast } from "../toasts";
 import { TINE_PROPERTY_KEYS, viewLabel } from "./PropertyEditor";
 import { TagsEditor } from "./TagsEditor";
 import { blockTagNamesFrom } from "../tagIndex";
-import { tagSchemaBuiltins, tagSchemaFields, type SeedableBuiltin } from "../tagSchema";
+import { inlineTagNames, moveInlineTagsToProperty } from "../tagFields";
+import { SEEDABLE_BUILTINS, tagSchemaBuiltins, tagSchemaFields, type SeedableBuiltin } from "../tagSchema";
 import { tagColorStyle } from "../tagColors";
 import "./propertyEditor.css";
 
@@ -34,6 +36,14 @@ import "./propertyEditor.css";
  *  its own properties inline, and a comment block keeps its `tine.quote-*` rows editable. */
 export function ownsViewConfig(properties: readonly (readonly [string, string])[]): boolean {
   return properties.some(([key]) => TINE_PROPERTY_KEYS.includes(propertyKeyNorm(key)));
+}
+
+/** A substrate field's value as the text a row shows. `readField` hands back a bare string for
+ *  most fields, and the parsed planning value (`{ text, raw }`) for a plan date, whose `text` is
+ *  the timestamp without its `<…>` — what the picker round-trips. O(1). */
+function fieldValueText(value: unknown): string | null {
+  if (typeof value === "string") return value.trim() || null;
+  return (value as { text?: string } | null)?.text?.trim() || null;
 }
 
 export function BlockProperties(props: { id: string; facets: () => Facets; onClose: () => void }): JSX.Element {
@@ -57,20 +67,58 @@ export function BlockProperties(props: { id: string; facets: () => Facets; onClo
   const [draftValue, setDraftValue] = createSignal("");
   /** The tags the block carries now — the chips, and what the editor edits. */
   const tags = createMemo(() => blockTagNamesFrom(facets().tags, props.id));
-  /** What those tags DECLARE (ADR 0087): each tag page's `tine.fields::`, offered here
-   *  and — when a field carries a starting value — written by the tag write itself, which
-   *  is why this panel only offers what is missing. A key the block already has is dropped
-   *  — the row above is where its value lives — and so is a key with no schema behind it. */
+  /** What those tags DECLARE (ADR 0087): each tag page's `tine.fields::`, offered here AS A ROW
+   *  (key, owner tag, declared type, an empty value cell) — and, when a field carries a starting
+   *  value, written by the tag write itself, which is why this panel only offers what is missing.
+   *  A key the block already has is dropped — the row above is where its value lives — and so is a
+   *  key with no schema behind it. */
   const offered = createMemo(() => {
     const have = new Set(rows().map(([key]) => propertyKeyNorm(key)));
     return tagSchemaFields(tags()).filter((field) => !have.has(propertyKeyNorm(field.key)));
   });
   /** What those tags declare of the SUBSTRATE's own fields (`deadline`, `state`, …) and the block
    *  does not have yet (ADR 0093). Declaring one is how a class says a record of it HAS a plan date;
-   *  clicking opens that field's own control (the picker, the marker cycle), exactly as the same
-   *  field behaves everywhere else. A field the block already carries is not offered — the row above
-   *  or the block's own chrome is where it lives. O(schema). */
+   *  the row's own control gives it (the picker, the marker cycle), exactly as the same field behaves
+   *  everywhere else. A field the block already carries is not offered — the row above or the
+   *  block's own chrome is where it lives. O(schema). */
   const offeredBuiltins = createMemo(() => tagSchemaBuiltins(tags()).filter((field) => readField(props.id, field.field) === null));
+  /** The SUBSTRATE fields this record CARRIES — its marker (`state`), its `priority`, and its plan
+   *  dates. They are not property lines (`tagSchema.ts`: "a built-in is not a property line"), so
+   *  they had no row at all, and the two halves of this panel disagreed about them: `offeredBuiltins`
+   *  offers a declared field only when the block LACKS it, while `rows` is built from `key::`
+   *  properties alone — so a block whose tag declares `deadline` and which HAS a `DEADLINE:` line
+   *  showed that deadline NOWHERE. `readField` found it (no offer) and `rows` had no line for it.
+   *  A facet the block carries is a row, exactly as a property it carries is. O(built-ins + tags). */
+  const facetRows = createMemo(() =>
+    SEEDABLE_BUILTINS.flatMap((field) => {
+      const value = fieldValueText(readField(props.id, field));
+      if (!value) return [];
+      const owner = tagSchemaBuiltins(tags()).find((builtin) => builtin.field === field)?.tag;
+      return [{ field, value, owner: owner ?? null }];
+    }));
+  /** Clear a substrate field the block carries. `state`/`priority` go through the sheet's field
+   *  write — the ONE path that knows how a marker and a priority are spelled. A plan date is a
+   *  PLANNING line, so it is removed through the kernel's own planning edit, which keeps the
+   *  spelling Logseq reads: `deadline::` would be a second spelling for one fact, and would leave
+   *  Logseq with a plain property where it had a deadline. One guarded, undoable step. */
+  const clearFacet = (field: SeedableBuiltin): void => {
+    if (!writable()) { failed(); return; }
+    if (field !== "scheduled" && field !== "deadline") {
+      // `writeFieldVisibly`, never the silent `writeField`: a refused user-driven field write
+      // must be shown (I-9), and this one is a control the person clicked.
+      writeFieldVisibly(props.id, field, "");
+      return;
+    }
+    const node = docNode(props.id);
+    if (!node) return;
+    const raw = editBlock(node.raw, formatForBlock(props.id), {
+      kind: "planning",
+      which: field === "deadline" ? "Deadline" : "Scheduled",
+      value: null,
+    });
+    if (raw === node.raw) return;
+    withUndoUnit(`prop:${field}`, [node.page], () => setRaw(props.id, raw));
+  };
   /** Open the control for a declared built-in, or seed a property key into the add row. */
   const offer = (field: SeedableBuiltin, event: MouseEvent): void => {
     if (!writable()) { failed(); return; }
@@ -85,9 +133,6 @@ export function BlockProperties(props: { id: string; facets: () => Facets; onClo
    *  owns it). Two tags may declare the same property — with different types — so a schema row
    *  says which tag it came from instead of leaving the person to guess. O(schema). */
   const tagOwnerOf = createMemo(() => new Map(tagSchemaFields(tags()).map((field) => [propertyKeyNorm(field.key), field.tag] as const)));
-  /** Offering a field seeds the add row's key: the value is the person's to write, which
-   *  is why this never calls `setBlockProperty`. */
-  const seedField = (key: string): void => { setDraftKey(key); };
   /** The class's declared type per property key (ADR 0087's schema, read here as the
    *  block's own fields): the row SHOWS the type, and it is what chooses the row's
    *  control — a date gets a calendar and a clock, a checkbox gets a checkbox. */
@@ -182,6 +227,76 @@ export function BlockProperties(props: { id: string; facets: () => Facets; onClo
           >+</button>
         </Show>
       </div>
+      {/* ADR 0095/0096: the block still SPELLS a tag in its sentence — the `#test` an older build
+          appended to these very blocks. This moves it onto the block's OWN line, where these chips
+          and the hidden `tags::` row are its home, in one guarded undoable step. It is here, beside
+          the tags, rather than only in the block menu, because the sentence is what the person is
+          looking at while editing and right-clicking inside the editor belongs to the platform. */}
+      <Show when={writable() && inlineTagNames(props.id).length > 0}>
+        <div class="block-properties-row block-properties-inline-tags">
+          <button
+            type="button"
+            class="block-properties-inline-tags-action"
+            onClick={() => { moveInlineTagsToProperty(props.id); }}
+          >{t("context-menu-ui-move-inline-tags-to-property")}</button>
+        </div>
+      </Show>
+      {/* The SUBSTRATE fields this record carries: its marker/state, its priority, its plan dates.
+          They are facets, not property lines, so they used to show up nowhere here — the offer row
+          below appears only for a field the block LACKS, and a `DEADLINE:` line is not a property
+          row. Clicking runs that field's own control (the calendar-and-clock picker, the marker
+          cycle); ✕ clears it. The row says which tag declares the field, like every other row. */}
+      <For each={facetRows()}>
+        {(row) => (
+          <div class="block-properties-row block-properties-facet-row">
+            <span class="block-properties-key">
+              {fieldLabel(row.field)}
+              <Show when={row.owner}>
+                {(owner) => <span class="block-properties-key-tag" style={tagColorStyle(owner())}>{`#${owner()}`}</span>}
+              </Show>
+              <span class="block-properties-type">{render(builtinTypeLabel(row.field))}</span>
+            </span>
+            <Show
+              when={row.field === "scheduled" || row.field === "deadline"}
+              fallback={
+                <button
+                  type="button"
+                  class="block-properties-facet"
+                  aria-label={fieldLabel(row.field)}
+                  onClick={(event) => offer(row.field, event)}
+                >{row.value}</button>
+              }
+            >
+              {/* A plan date NAMES a day, exactly as a date property does: the badge is a page
+                  reference to it and the pencil opens the picker beside it. */}
+              <span class="block-properties-time">
+                <Show
+                  when={journalTitleForDate(row.value)}
+                  fallback={<span class="date-chip block-properties-time-value">{row.value}</span>}
+                >
+                  {(day) => (
+                    <span class="date-chip block-properties-time-value">
+                      <PageRef name={day()} alias={row.value} blockId={props.id} />
+                    </span>
+                  )}
+                </Show>
+                <button
+                  type="button"
+                  class="block-properties-edit-time"
+                  aria-label={t("property-editor-value")}
+                  onClick={(event) => offer(row.field, event)}
+                >✎</button>
+              </span>
+            </Show>
+            <button
+              type="button"
+              class="block-properties-remove"
+              aria-label={`${t("block-properties-remove")}: ${fieldLabel(row.field)}`}
+              onClick={() => clearFacet(row.field)}
+            >✕</button>
+          </div>
+        )}
+      </For>
       <For each={rows()}>
         {([key, value]) => (
           <div class="block-properties-row">
@@ -266,37 +381,60 @@ export function BlockProperties(props: { id: string; facets: () => Facets; onClo
           </div>
         )}
       </For>
-      {/* What the block's tags declare and the block does not have yet: the class's columns,
-          offered for this record (ADR 0087), and the substrate's own fields a class asks for —
-          `deadline`, `state` (ADR 0093). A property chip fills the add row's key; the built-in
-          chips open that field's own control. Nothing is written until the person acts. */}
+      {/* What the block's tags DECLARE and the block does not have yet — the class's own columns
+          (ADR 0087) and the substrate's fields a class asks for, `deadline`, `state` (ADR 0093) —
+          as ROWS, not chips: the class's shape is what the person came here to fill in, so it is
+          laid out like the rows they already have (key, owner tag, declared type) with its value
+          cell left EMPTY, edged the way an offer has always been edged. A declared start value
+          (`tine.defaults::`) is that cell's hint, never a value: nothing here is in the file until
+          the person types a property or picks a field. The add row below still takes a key no tag
+          declares. */}
       <Show when={offered().length + offeredBuiltins().length > 0}>
-        <div class="block-properties-row block-properties-offered">
+        <div class="block-properties-row block-properties-from-tags">
           <span class="block-properties-key">{t("block-properties-from-tags")}</span>
-          <div class="block-properties-offered-chips">
-            <For each={offered()}>
-              {(field) => (
-                <button
-                  type="button"
-                  class="block-properties-offered-chip"
-                  title={t("block-properties-add-tag-field", { field: field.key, tag: field.tag })}
-                  onClick={() => seedField(field.key)}
-                >{field.key}<span class="block-properties-offered-tag">{` #${field.tag} · ${render(fieldTypeLabel(field.type))}`}</span></button>
-              )}
-            </For>
-            <For each={offeredBuiltins()}>
-              {(field) => (
-                <button
-                  type="button"
-                  class="block-properties-offered-chip block-properties-offered-builtin"
-                  title={t("block-properties-add-tag-field", { field: fieldLabel(field.field), tag: field.tag })}
-                  onClick={(event) => offer(field.field, event)}
-                >{fieldLabel(field.field)}<span class="block-properties-offered-tag">{` #${field.tag} · ${render(builtinTypeLabel(field.field))}`}</span></button>
-              )}
-            </For>
-          </div>
-          <span />
         </div>
+        <For each={offered()}>
+          {(field) => (
+            <div class="block-properties-row block-properties-declared">
+              <span class="block-properties-key">
+                {field.key}
+                <span class="block-properties-key-tag" style={tagColorStyle(field.tag)}>{`#${field.tag}`}</span>
+                <span class="block-properties-type">{render(fieldTypeLabel(field.type))}</span>
+              </span>
+              <input
+                class="property-editor-input block-properties-input block-properties-declared-value"
+                value=""
+                placeholder={field.defaultValue ?? ""}
+                aria-label={field.key}
+                title={t("block-properties-add-tag-field", { field: field.key, tag: field.tag })}
+                onChange={(e) => { const text = e.currentTarget.value; if (text.trim()) write(field.key, text); }}
+              />
+              <span />
+            </div>
+          )}
+        </For>
+        <For each={offeredBuiltins()}>
+          {(field) => (
+            <div class="block-properties-row block-properties-declared">
+              <span class="block-properties-key">
+                {fieldLabel(field.field)}
+                <span class="block-properties-key-tag" style={tagColorStyle(field.tag)}>{`#${field.tag}`}</span>
+                <span class="block-properties-type">{render(builtinTypeLabel(field.field))}</span>
+              </span>
+              {/* A built-in is not typed: the row carries the ONE control that field has everywhere
+                  else (`offer` — the marker cycle, the date picker), showing the tag's declared start
+                  value where it has one and a `+` where it has none. */}
+              <button
+                type="button"
+                class="block-properties-facet block-properties-declared-value"
+                title={t("block-properties-add-tag-field", { field: fieldLabel(field.field), tag: field.tag })}
+                aria-label={fieldLabel(field.field)}
+                onClick={(event) => offer(field.field, event)}
+              >{field.defaultValue ?? "+"}</button>
+              <span />
+            </div>
+          )}
+        </For>
       </Show>
       <div class="block-properties-row block-properties-add">
         <input

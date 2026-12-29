@@ -7,7 +7,7 @@
 // ADR 0087/0088: the class declares a field's TYPE, so the panel SHOWS it and gives the
 // value that type's control — a timestamp is a chip that links to its day (clicking goes
 // there), with a calendar-and-clock editor beside it.
-import { afterEach, beforeAll, expect, it } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { render } from "solid-js/web";
 import { initParser } from "../render/parse";
 import { blockProperty, resetStore } from "../document";
@@ -465,7 +465,7 @@ function loadDeclaredDeadline(): void {
   });
 }
 
-it("offers the fields a tag declares even when they are the substrate's own — and Deadline opens its picker", async () => {
+it("gives the block a ROW for every field its tag declares — and the Deadline row opens its picker", async () => {
   loadDeclaredDeadline();
   const root = document.createElement("div");
   document.body.append(root);
@@ -474,17 +474,24 @@ it("offers the fields a tag declares even when they are the substrate's own — 
     hover(root);
     toggle(root).click();
     await Promise.resolve();
-    const offered = () => [...document.body.querySelectorAll<HTMLButtonElement>(".block-properties-offered-builtin")];
-    // The class's own field, named with its owner and the substrate's type — and the property the
-    // same tag declares is offered beside it as a property chip.
-    expect(offered().map((el) => el.textContent))
-      .toEqual([`${fieldLabel("deadline")} #test · ${renderText(builtinTypeLabel("deadline"))}`]);
-    expect([...document.body.querySelectorAll(".block-properties-offered-chip:not(.block-properties-offered-builtin)")]
-      .map((el) => el.textContent)).toEqual(["amount #test · number"]);
-    offered()[0].click();
+    const declared = () => [...document.body.querySelectorAll<HTMLElement>(".block-properties-declared")];
+    // The class's own column and the substrate field it declares are ROWS, in the shape every row
+    // has: the key, the tag that declares it, and the declared type.
+    expect(declared().map((row) => ({
+      key: row.querySelector(".block-properties-key")?.firstChild?.textContent,
+      tag: row.querySelector(".block-properties-key-tag")?.textContent,
+      type: row.querySelector(".block-properties-type")?.textContent,
+    }))).toEqual([
+      { key: "amount", tag: "#test", type: renderText(fieldTypeLabel("number")) },
+      { key: fieldLabel("deadline"), tag: "#test", type: renderText(builtinTypeLabel("deadline")) },
+    ]);
+    // The property row's value cell is EMPTY: the field is laid out, not written.
+    expect(declared()[0].querySelector<HTMLInputElement>("input")!.value).toBe("");
+    expect(doc.byId.bench.raw).not.toContain("amount::");
+    // The substrate's own field keeps ITS control: one click opens the same picker the block's
+    // `DEADLINE:` chip uses, and writes nothing until a day is chosen.
+    declared()[1].querySelector<HTMLElement>(".block-properties-declared-value")!.click();
     await Promise.resolve();
-    // Clicking opens the field's OWN control — the same picker the block's `DEADLINE:` chip uses —
-    // and writes nothing until a day is chosen.
     expect(document.body.querySelector(".date-picker")).not.toBeNull();
     expect(doc.byId.bench.raw).not.toContain("deadline::");
     expect(doc.byId.bench.raw).not.toContain("DEADLINE:");
@@ -525,10 +532,16 @@ it("says which tag a declared property row belongs to", async () => {
     const owner = row.querySelector<HTMLElement>(".block-properties-key-tag")!;
     expect(owner.textContent).toBe("#Expense");
     expect(owner.style.getPropertyValue("--tine-tag-color")).toBe(BLOCK_COLOR_SWATCH.red);
-    // A property NO tag declares belongs to nobody, and says nothing.
-    const plain = [...document.body.querySelectorAll<HTMLElement>(".block-properties-row")]
+    // A key the block does NOT carry has no CARRIED row — it belongs to the class's empty shape
+    // instead, and there it names the class that declares it (#Business), since Expense declared
+    // `amount` first and owns that one. So the two readings never contradict each other.
+    const carried = [...document.body.querySelectorAll<HTMLElement>(".block-properties-row:not(.block-properties-declared)")]
       .find((el) => el.querySelector(".block-properties-key")?.textContent?.includes("client"));
-    expect(plain).toBeUndefined();
+    expect(carried).toBeUndefined();
+    const declared = [...document.body.querySelectorAll<HTMLElement>(".block-properties-declared")]
+      .find((el) => el.querySelector(".block-properties-key")?.firstChild?.textContent === "client")!;
+    expect(declared.querySelector(".block-properties-key-tag")?.textContent).toBe("#Business");
+    expect(declared.querySelector<HTMLInputElement>("input")?.value).toBe("");
   } finally {
     dispose();
     document.body.innerHTML = "";
@@ -549,31 +562,56 @@ function loadTaggedSchema(): void {
   });
 }
 
-it("offers the properties the block's tags declare — and writes nothing until told", async () => {
+it("populates the editor with the fields the block's tags declare — and writes only what is typed", async () => {
   loadTaggedSchema();
   const { root, dispose } = mountBlock("bench");
   try {
     hover(root);
     toggle(root).click();
     await Promise.resolve();
-    const offered = () => [...document.body.querySelectorAll<HTMLButtonElement>(".block-properties-offered-chip")];
-    expect(offered().map((el) => el.textContent)).toEqual(["sets #Workout · number", "reps #Workout · number", "weight #Workout · number"]);
-    // Offering a field seeds the add row's key: it does not write a property.
-    offered()[0].click();
-    await Promise.resolve();
-    const [keyInput] = [...panel()!.querySelectorAll<HTMLInputElement>(".block-properties-add input")];
-    expect(keyInput.value).toBe("sets");
+    const declared = () => [...document.body.querySelectorAll<HTMLElement>(".block-properties-declared")];
+    const keys = () => declared().map((row) => row.querySelector(".block-properties-key")?.firstChild?.textContent);
+    // The class's three columns are there the moment the block wears the tag — nothing to go find,
+    // and every one of them names its owner.
+    expect(keys()).toEqual(["sets", "reps", "weight"]);
+    expect(declared().map((row) => row.querySelector(".block-properties-key-tag")?.textContent))
+      .toEqual(["#Workout", "#Workout", "#Workout"]);
+    expect(declared().every((row) => row.querySelector<HTMLInputElement>("input")!.value === "")).toBe(true);
     expect(blockProperty("bench", "sets")).toBeNull();
-    // The value is the person's: typing it and confirming writes it, once.
-    const valueInput = [...panel()!.querySelectorAll<HTMLInputElement>(".block-properties-add input")][1];
-    valueInput.value = "4";
-    valueInput.dispatchEvent(new Event("input", { bubbles: true }));
-    await Promise.resolve();
-    panel()!.querySelector<HTMLButtonElement>(".block-properties-add-button")!.click();
+    // Typing into a row writes THAT property, once; the row is then the block's own, so it is no
+    // longer part of the class's empty shape.
+    const input = declared()[0].querySelector<HTMLInputElement>("input")!;
+    input.value = "4";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
     await Promise.resolve();
     expect((blockProperty("bench", "sets") ?? "").trim()).toBe("4");
-    // Once the block carries the key, it is a row, not an offer.
-    expect(offered().map((el) => el.textContent)).toEqual(["reps #Workout · number", "weight #Workout · number"]);
+    expect(keys()).toEqual(["reps", "weight"]);
+  } finally {
+    dispose();
+    document.body.innerHTML = "";
+  }
+});
+
+it("shows a tag's declared start value as the empty cell's hint, never as a value", async () => {
+  setDoc({
+    byId: { bench: node("bench", "Bench press\n#Workout") },
+    pages: [
+      { name: page, kind: "page", title: page, preBlock: null, roots: ["bench"], format: "md", readOnly: false, guide: false },
+      { name: "Workout", kind: "page", title: "Workout", preBlock: "tine.fields:: sets=number\ntine.defaults:: sets=5", roots: [], format: "md", readOnly: false, guide: false },
+    ],
+    feed: [page],
+    loaded: true,
+  });
+  const { root, dispose } = mountBlock("bench");
+  try {
+    hover(root);
+    toggle(root).click();
+    await Promise.resolve();
+    const input = document.body.querySelector<HTMLInputElement>(".block-properties-declared input")!;
+    // Empty because the FILE has nothing; the tag's `Starts at` value is where it would begin.
+    expect(input.value).toBe("");
+    expect(input.placeholder).toBe("5");
+    expect(blockProperty("bench", "sets")).toBeNull();
   } finally {
     dispose();
     document.body.innerHTML = "";
@@ -602,6 +640,79 @@ it("edits a property row and adds a new one", async () => {
     panel()!.querySelector<HTMLButtonElement>(".block-properties-add-button")!.click();
     await Promise.resolve();
     expect((blockProperty("expenses", "tine.sample") ?? "").trim()).toBe("3");
+  } finally {
+    dispose();
+    document.body.innerHTML = "";
+  }
+});
+
+// ADR 0095/0096: a tag the block still spells in its SENTENCE — `#test`, which an older build
+// appended to these very blocks — has no home of its own. The panel's tags row IS the tags' home,
+// so that is where the sentence's spelling is offered up: one click moves it onto the block's own
+// line, where the chips above and the hidden `tags::` row are it, in one guarded undoable step.
+it("moves a tag the sentence still spells onto the block's own line", async () => {
+  setDoc({
+    byId: { b: node("b", "Hello #test") },
+    pages: [{ name: page, kind: "page", title: page, preBlock: null, roots: [], format: "md", readOnly: false, guide: false }],
+    feed: [page],
+    loaded: true,
+  });
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => <Block id="b" />, root);
+  try {
+    hover(root);
+    toggle(root).click();
+    await Promise.resolve();
+    const action = panel()!.querySelector<HTMLButtonElement>(".block-properties-inline-tags-action");
+    expect(action).not.toBeNull();
+    action!.click();
+    await vi.waitFor(() => expect(doc.byId.b.raw).toBe("Hello\ntags:: test"));
+    // The offer goes away with the spelling it existed for.
+    await vi.waitFor(() => expect(panel()!.querySelector(".block-properties-inline-tags-action")).toBeNull());
+  } finally {
+    dispose();
+    document.body.innerHTML = "";
+  }
+});
+
+
+// ADR 0096: a substrate field the block CARRIES is a row here. `tagSchema.ts` says a built-in is
+// not a property line, so `state`, `priority` and the plan dates had no row: the offer row appears
+// only for a field the block LACKS, and a `DEADLINE:` line is not a property — so a block whose tag
+// declares `deadline` and which HAS one showed that deadline nowhere in this panel.
+it("shows the substrate fields the block carries, and clears a plan date in its own spelling", async () => {
+  setDoc({
+    byId: { b: node("b", "TODO  Hello\nDEADLINE: <2026-12-26 Sat 21:31>\ntags:: test") },
+    pages: [
+      { name: page, kind: "page", title: page, preBlock: null, roots: [], format: "md", readOnly: false, guide: false },
+      { name: "test", kind: "page", title: "test", preBlock: "tine.fields:: deadline=deadline", roots: [], format: "md", readOnly: false, guide: false },
+    ],
+    feed: [page],
+    loaded: true,
+  });
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => <Block id="b" />, root);
+  try {
+    hover(root);
+    toggle(root).click();
+    await Promise.resolve();
+    const labels = () => [...panel()!.querySelectorAll(".block-properties-key")].map((el) => el.textContent ?? "");
+    expect(labels().some((label) => /state/i.test(label))).toBe(true);
+    expect(labels().some((label) => /deadline/i.test(label))).toBe(true);
+    // A plan date renders as the date chip a date property does, not as a bare string, and the
+    // row says which tag declares it.
+    const deadlineRow = () => [...panel()!.querySelectorAll<HTMLElement>(".block-properties-facet-row")]
+      .find((el) => /deadline/i.test(el.textContent ?? ""))!;
+    expect(deadlineRow().querySelector(".date-chip")?.textContent).toContain("2026-12-26");
+    expect(deadlineRow().querySelector(".block-properties-key-tag")?.textContent).toContain("test");
+    // ✕ removes the PLANNING line itself — the spelling Logseq reads, and the one the block's
+    // deadline facet comes from. It must never become a `deadline::` property, which is a second
+    // spelling for one fact and would leave the facet empty.
+    deadlineRow().querySelector<HTMLButtonElement>(".block-properties-remove")!.click();
+    await vi.waitFor(() => expect(doc.byId.b.raw).not.toContain("DEADLINE:"));
+    expect(doc.byId.b.raw).not.toContain("deadline::");
   } finally {
     dispose();
     document.body.innerHTML = "";

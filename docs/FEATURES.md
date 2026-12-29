@@ -265,6 +265,9 @@ coordinates, no lock-in.
   renamed from its header (or by double-clicking the name), migrating dependent
   filters, grouping, aggregates, and formulas as one undoable edit; collisions and
   ambiguous rewrites are refused. Tab commits the current cell before advancing.
+  A table that belongs *under the block it describes* says so with **`tine.fit:: true`**:
+  the view keeps the outline's indent and scrolls sideways inside it, instead of using
+  the pane's free space (the default for a wide sheet).
 - **Formula columns and filters** — add read-only computed columns with one
   property per expression:
   `tine.formula.effort:: points * 2`,
@@ -327,13 +330,16 @@ coordinates, no lock-in.
   comes from, in that tag's colour — so two tags declaring the same key can never be confused.
   Untagging takes back exactly what the tag gave and nobody changed; a value you typed, and a key
   another tag still declares, both stay. Nothing blank is ever written, so a field with no default
-  stays an offered chip in the panel until you click in a value. A tag can also ask for the
-  substrate's own fields (`tine.fields:: deadline=deadline;state=state`): the panel then offers the
-  record a **Deadline** chip that opens the date picker (and a state/priority chip that cycles), and
+  appears as an EMPTY row (under **From tags**) until you fill it in — the declaring tag and the
+  declared type beside the key, and the tag's `tine.defaults::` value shown as that empty cell's
+  hint rather than as a value. A tag can also ask for the
+  substrate's own fields (`tine.fields:: deadline=deadline;state=state`): the record then gets a
+  **Deadline** row whose control opens the date picker (and a state/priority row that cycles), and
   `tine.defaults:: deadline=2026-12-31` means every record of that tag STARTS with a Deadline. The
   tag page lists those fields on every tag whether or not it declares them, so the row you see is not
-  a declaration: the row's **+** declares it for that tag, and only a declared field is ever given to
-  a record or takes a starting value.
+  a declaration: those rows are drawn in the substrate's own accent (italic), an undeclared one edged
+  dashed like every other offer, and the row's **+** declares it for that tag — only a declared field
+  is ever given to a record or takes a starting value.
 - **A tag added from the panel is a property (ADR 0094)** — the block's `Tags` row (click the
   chips, or **+**) suggests the graph's tags: one the graph uses, one typed in this session, or a
   page that declares itself a tag (a `tine.fields::` schema, `tine.tag-table:: true`) — so a tag
@@ -449,7 +455,23 @@ within a column; merged cells are still v2+.
   line per day, overlapping items side by side). Items come from ordinary queries over
   the notes — a record appears on its `at::` day, a task on its `SCHEDULED:` then
   `DEADLINE:` day, a `start::`/`end::` record on every day it spans — each drawn as a
-  chip coloured by its tag's page and opening the block on click. An item with a time is
+  chip coloured by its tag's page and opening the block on click. A **timed** span also
+  reaches the **hour grid** on the two days that own its ends: a stay's check-in day is a bar
+  from its own time to the end of the day and its check-out day a bar from the start of the day
+  to its own time, while the days it merely covers keep the all-day band's run of days (so one
+  day is never both), and neither segment is draggable — a span is moved on its block or on its
+  all-day chip. Each item is laid out like its own **preview card** — the clock on its own line,
+  the heading (with the marker it wears) wrapping beneath it, then the tag — so a record's words
+  are read rather than ellipsized and a month cell grows to fit its day. A timed record prints its
+  **own clock** there (`09:30`, or `14:00 → 11:00` when an end closed it), so a month cell or an
+  all-day band — where there is no hour line to read a position from — still says when the thing
+  happens, and an all-day record prints none. Resting on an item (or focusing it) opens that same
+  **preview card** as a floating panel, naming the block's heading, its FROM and TO times, the days
+  a span covers, its tag and the page it lives on — one card per surface, drawn beside the item
+  because an item clips its own children. A bar on an hour line is the one shape that cannot grow:
+  its height IS the duration it records, so it clips what does not fit, and a `min-height` keeps a
+  sliver's clock and heading readable.
+  An item with a time is
   a bar at its hour (its height the recorded duration, marked as a display default when
   no end is recorded); a bare-date item lives in the all-day band; a **deadline** is its
   own ⚑ flag on the day it is due, tinted as it approaches, even when the work itself is

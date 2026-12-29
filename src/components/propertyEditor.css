@@ -211,11 +211,65 @@
   font-size: 12px;
 }
 
-/* What the block's tags declare (ADR 0087/0088): the class's columns, offered for this
-   record — each with its declared type, so the model reads as typed. Clicking one fills
-   the add row's key; nothing is written until the person supplies a value. */
-.block-properties-offered {
-  align-items: start;
+/* A tag the block still SPELLS in its sentence (ADR 0095/0096): an older build appended
+   `#test` there, and the sentence is what the person is looking at. One click moves it onto
+   the block's own line, where the chips above are its home. */
+.block-properties-inline-tags {
+  grid-template-columns: 1fr;
+}
+
+/* A substrate field the block CARRIES — its marker/state, its priority. Not a property line, so it
+   gets its own row with the control that field already has everywhere else (the marker cycle, the
+   priority cycle). A plan date renders as the same date chip a date property does. */
+.block-properties-facet {
+  padding: 2px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  justify-self: start;
+}
+
+.block-properties-inline-tags-action {
+  padding: 2px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+
+/* A field the block's tags DECLARE and the block does not have yet (ADR 0087/0093): a row like any
+   other, so the class's shape reads as the record's own outline — key, owner tag, declared type —
+   with its value cell left EMPTY and edged dashed, the way an offer has always been edged. A
+   declared start value (`tine.defaults::`) is the empty cell's hint, never a value. */
+.block-properties-from-tags {
+  margin-top: 2px;
+}
+
+.block-properties-declared .block-properties-key {
+  color: var(--text-muted);
+}
+
+.block-properties-declared-value {
+  border: 1px dashed var(--border-color);
+  background: transparent;
+}
+
+input.block-properties-declared-value {
+  width: 100%;
+  min-width: 0;
+}
+
+.block-properties-declared-value::placeholder {
+  color: var(--text-muted);
+  font-style: italic;
 }
 
 .block-properties-type {
@@ -271,31 +325,4 @@
   justify-self: start;
   width: auto;
   margin: 0;
-}
-
-.block-properties-offered-chips {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.block-properties-offered-chip {
-  padding: 1px 6px;
-  border: 1px dashed var(--border-color);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text-primary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-}
-
-.block-properties-offered-chip:hover {
-  border-style: solid;
-  background: var(--selection-bg, rgb(127 127 127 / 14%));
-}
-
-.block-properties-offered-tag {
-  color: var(--text-muted);
 }
