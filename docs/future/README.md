@@ -9,6 +9,7 @@ not commitments, and they do not change Tine's behaviour by themselves.
 | [lifeos.md](lifeos.md) | The LifeOS model — "every block is a record, every tag is a table" (the block-level record/vocabulary/calendar/sheet design). |
 | [lifeos-status.md](lifeos-status.md) | The LifeOS status log: what each phase shipped, the traps it hit, and what is left. |
 | [online-exchange-rates.md](online-exchange-rates.md) | The deferred idea of fetching exchange rates instead of entering them. |
+| [hierarchical-tags.md](hierarchical-tags.md) | The plan for namespaced tags (`#trip/india`): an ancestor is implied, never written; a parent rolls its subtree up; fields and colour are inherited nearest-first. Asks for ADR 0098. |
 
 ## Resuming the LifeOS work on another machine
 
