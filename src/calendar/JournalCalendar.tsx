@@ -1,17 +1,18 @@
 import { For, Match, Show, Suspense, Switch, createMemo, createSignal, type JSX } from "solid-js";
 import { activeLocale, t } from "../i18n";
-import { openPage } from "../router";
+import { internalLinkDest } from "../linkGesture";
 import { pushToast } from "../toasts";
 import { firstDayOfWeek } from "../ui";
 import { localDateFromDayKey, localDayKey, parseJournalTitle } from "../journal";
-import { openQueryResult } from "../components/QueryResultTask";
+import { openQueryResult, queryResultTarget } from "../components/QueryResultTask";
 import { CalendarQuickCreate } from "../components/CalendarQuickCreate";
 import type { FeedPage } from "../document";
 import type { CalendarEvent } from "./collector";
-import { addDays, addMonths, CALENDAR_HOUR_PX, cursorOf, cursorStartKey, dayPageTitle, monthTitle, todayKey, weekDays, weekTitle, type DayKey } from "./dates";
+import { addDays, addMonths, CALENDAR_HOUR_PX, cursorOf, cursorStartKey, monthTitle, todayKey, weekDays, weekTitle, type DayKey } from "./dates";
 import type { DragPlan, Slot } from "./drag";
 import { commitTimeEdit } from "./gesture";
 import { createGraphCalendar } from "./graphEvents";
+import { openJournalDay } from "./journalView";
 import { MonthView } from "./MonthView";
 import { CalendarSourceChip } from "./SourceChip";
 import { WeekView } from "./WeekView";
@@ -69,8 +70,29 @@ export function JournalCalendar(props: { page: FeedPage; face: () => "week" | "m
   };
   // A chip OPENS its block: it lives on another day's page, so there is no editor here to
   // start (ADR 0091 — a block's text is typed in the Day face, where its editor renders).
-  const openItem = (event: CalendarEvent, e: MouseEvent) => openQueryResult(event.row, e);
-  const openDay = (key: DayKey) => openPage(dayPageTitle(key), "journal");
+  // Changing the page is NOT enough: the face is session state that survives the jump, so
+  // landing on the day while still in Month would re-draw the same grid — the block nowhere
+  // in sight. A journal chip therefore takes the SAME jump a SCHEDULED/DEADLINE chip takes
+  // (`openJournalDay`): that day's Day face, with the block revealed and flashed.
+  // Where a chip's jump LANDS: the page the block actually lives on when that names a day —
+  // that is where the reveal can find it — else the day the chip itself stands for. The two
+  // differ when a block's date names another day than its home page; the chip still opens the
+  // BLOCK (ADR 0091), which is the home page.
+  const blockDay = (event: CalendarEvent): DayKey => {
+    const home = parseJournalTitle(event.row.page);
+    return home ? localDayKey(home) : event.start;
+  };
+  const openItem = (event: CalendarEvent, e: MouseEvent) => {
+    if (internalLinkDest(e) === "default" && queryResultTarget(event.row).pageKind === "journal") {
+      e.stopPropagation();
+      openJournalDay(blockDay(event), event.id);
+      return;
+    }
+    openQueryResult(event.row, e);
+  };
+  // A day head or a day number leads to another day's journal — and the same rule holds: it
+  // must land ON that day, not leave the grid it was clicked from behind.
+  const openDay = (key: DayKey) => openJournalDay(key);
 
   return (
     <div class="journal-calendar" data-journal-calendar={props.face()}>

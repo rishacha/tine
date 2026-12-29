@@ -150,7 +150,12 @@ The Day view edits in place, with the sheet's established split between "open" a
 - **Costs we accept.** Click semantics differ by face and are documented rather than uniform:
   the **Day** face edits (a chip click edits a block the page holds, a modifier navigates, and
   the editor is the block list below the grid), while a chip the page does NOT hold — and
-  every **Week/Month** chip — opens its block, because it lives on another day. A created-day
+  every **Week/Month** chip — opens its block, because it lives on another day. **Landing is
+  part of that**: the jump names the day's own page, its **Day** face and the block to reveal
+  (one `openJournalDay`, the same call the SCHEDULED/DEADLINE chips make), because the face is
+  session state that outlives the page it was set on — a jump that only changed the page would
+  redraw the grid it was clicked from and show nothing of the block. A day number in a
+  Week/Month face lands on that day the same way, with nothing to reveal. A created-day
   home depends on ADR 0090's `created_at` (until then
   the fallback is "the page it was typed into"); and intermediate days of a span are drawn
   on the calendar but are not yet individually backlinked (a Phase-4 indexing item, the same
