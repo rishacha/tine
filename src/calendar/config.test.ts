@@ -8,6 +8,7 @@ import {
 } from "./config";
 import { DEFAULT_CALENDAR_SOURCES } from "./collector";
 import { dayKeyOfIso } from "./dates";
+import { rawText } from "../i18n";
 
 const day = (iso: string): number => dayKeyOfIso(iso)!;
 
@@ -70,6 +71,26 @@ describe("calendar config (phase 3.9)", () => {
     expect(configSources(DEFAULT_CALENDAR_CONFIG)).toBe(DEFAULT_CALENDAR_SOURCES);
     const declared = parseCalendarConfig([["tine.calendar.sources", "tags: #Event"]]);
     expect(configSources(declared).map((source) => source.id)).toEqual(["tag:Event"]);
+  });
+
+  it("declares a trip's tag as its own source, beside the built-in coverage it replaces", () => {
+    // The graph's own settings page (pages/Calendar.md). A declared list REPLACES the built-in
+    // ones, so it must restate the catch-all it means to keep: without `property: at start …`,
+    // a record dated only by `start::` — an itinerary's bookings — reaches no source at all.
+    const declared = parseCalendarConfig([[
+      "tine.calendar.sources",
+      "tags: #trip #booking #workout; property: at start date scheduled deadline; task: TODO DOING",
+    ]]);
+    const sources = configSources(declared);
+    expect(sources.slice(0, 3)).toEqual([
+      { id: "tag:trip", label: rawText("#trip"), query: '(tag "trip")' },
+      { id: "tag:booking", label: rawText("#booking"), query: '(tag "booking")' },
+      { id: "tag:workout", label: rawText("#workout"), query: '(tag "workout")' },
+    ]);
+    // The record fields the collector files by, in the same clause shape the built-ins use.
+    expect(sources.filter((source) => source.id.startsWith("property:")).map((source) => source.query))
+      .toEqual(["(property at)", "(property start)", "(property date)", "(property scheduled)", "(property deadline)"]);
+    expect(sources.at(-1)).toEqual({ id: "task:TODO DOING", label: rawText("TODO DOING"), query: "(task TODO DOING)" });
   });
 
   it("finds a settings block by its own keys, in any case", () => {
