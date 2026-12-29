@@ -236,3 +236,77 @@ it("draws the place a location BLOCK names when the store has not loaded it, and
     dispose();
   }
 });
+
+// ONE column, and the RECORD says which kind of money it is: an expense still TODO is the plan's
+// scheduled cost (quieter, with its marker), and the same column reads as the spent amount once
+// that expense is DONE. No second column, no tag-specific field.
+it("reads a record that is not done as the plan's estimate, and a done one as the fact", () => {
+  setDoc({
+    byId: {
+      quote: { id: "quote", raw: "TODO Quote — the flight\namount:: 4200", collapsed: false, parent: null, page: "Budget", children: [] },
+      paid: { id: "paid", raw: "DONE Paid the flight\namount:: 4480", collapsed: false, parent: null, page: "Budget", children: [] },
+    },
+    pages: [
+      { name: "Budget", kind: "page", title: "Budget", preBlock: null, roots: ["quote", "paid"], format: "md", readOnly: false, guide: false },
+    ],
+    feed: ["Budget"],
+    loaded: true,
+  });
+  const draw = (id: string) => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    const dispose = render(() => (
+      <FieldValueView field="prop:expense" fieldType={{ shows: "number", property: "amount" }} value={{ raw: formatBlockRefValue(id), text: formatBlockRefValue(id) }} page="South India trip" />
+    ), root);
+    return { root, dispose };
+  };
+  const scheduled = draw("quote");
+  try {
+    const link = scheduled.root.querySelector<HTMLElement>(".sheet-ref-link")!;
+    expect(link.textContent).toBe("TODO4200");
+    expect(link.classList.contains("sheet-ref-estimate")).toBe(true);
+    expect(link.querySelector(".block-marker.marker-todo")).not.toBeNull();
+  } finally {
+    scheduled.dispose();
+  }
+  const spent = draw("paid");
+  try {
+    const link = spent.root.querySelector<HTMLElement>(".sheet-ref-link")!;
+    expect(link.textContent).toBe("DONE4480");
+    expect(link.classList.contains("sheet-ref-estimate")).toBe(false);
+    expect(link.querySelector(".block-marker.marker-done")).not.toBeNull();
+  } finally {
+    spent.dispose();
+  }
+});
+
+// The balance: the cell is a HYPERLINK (it follows the reference on a click, and it wears the
+// app's link colour) while the editor keeps its own gesture — a double click still reaches the
+// cell, which is what opens the picker.
+it("balances the link with the editor: a click follows, a double click still reaches the cell", () => {
+  load();
+  const root = document.createElement("div");
+  document.body.append(root);
+  let reached = 0;
+  const dispose = render(() => (
+    <div onClick={() => { reached += 1; }} onDblClick={() => { reached += 1; }}>
+      <FieldValueView
+        field="prop:expense"
+        fieldType={{ shows: "number", property: "amount" }}
+        value={{ raw: formatBlockRefValue(ACTUAL), text: formatBlockRefValue(ACTUAL) }}
+        page="South India trip"
+      />
+    </div>
+  ), root);
+  try {
+    const link = root.querySelector<HTMLElement>(".sheet-ref-link")!;
+    expect(link.textContent).toBe("2500");
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(opened.openRefTarget).toHaveBeenCalledTimes(1);
+    expect(reached).toBe(0); // the cell's own click never runs: the value IS the link
+    link.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    expect(reached).toBe(1); // and the editor's gesture is still the cell's
+  } finally {
+    dispose();
+  }
+});

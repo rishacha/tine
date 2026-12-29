@@ -37,9 +37,17 @@ contract, so a `geo` column whose value names a record draws **that** record's p
   in place: no inline editor, no write-through. The edit belongs on that record — which is where the
   link goes.
 - **Every reference in a cell LOOKS like one.** A value that IS a reference wears `.sheet-ref-link`:
-  the same dashed underline a page link has, firming to solid on hover, plus a pointer — whatever
-  kind of reference it names (a `ref` column's record, a looked-up value, a place). "Is this
-  clickable?" therefore has ONE answer in a sheet, and it is the same answer for all of them.
+  the app's OWN link colour (`--link-color`, what a page reference wears) with an underline on
+  hover — whatever kind of reference it names (a `ref` column's record, a looked-up value, a place).
+  "Is this clickable?" therefore has ONE answer in a sheet, and it is the same answer for all of
+  them. The cell stays a hyperlink first: one click follows the reference, and the editor keeps its
+  own gesture (a double click, or the cell's handle), which is the balance a table needs.
+- **The record's own state decides whether its value is a plan or a fact.** The cell reads the
+  marker the referenced record carries (`facetsOf` on the live node, the resolved DTO otherwise): a
+  record that is not done yet reads as the plan's estimate — quieter, with its marker badge beside
+  the value — and the SAME column reads as the spent amount once that record is done. One column
+  per booking, never a "planned vs actual" pair, and nothing tag-specific: scheduled vs done is the
+  substrate's own marker, which every record already has.
 - **A record outside the working set still answers.** The store is the fast path, but an expense
   homed on another day is not in it. The cell resolves it through the app's ONE batched path
   (`resolveBatch` — the same one an inline `((id))` uses): the property is read from the resolved

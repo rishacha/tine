@@ -357,9 +357,12 @@ coordinates, no lock-in.
   (`location:: [[Ginger Mysuru]]`) draws *that page's* place. So a place is spelled once, on the
   page that owns the coordinates, and the cell is the hyperlink to it — shift-click opens it in the
   sidebar, where its own `{{map}}` block is the map you pan. Every reference a cell shows wears the
-  same look (a dashed underline that firms on hover, whatever it names), a double-click still edits
-  the reference itself, a shown value is never edited in place (it belongs to the other record),
-  and the footer follows: `tine.col-aggregates:: prop:actual=sum` totals what the cells print. A
+  app's own link colour and follows on ONE click — a `ref` record, a looked-up value, a place —
+  while a double-click still edits the reference itself, a shown value is never edited in place (it
+  belongs to the other record), and the footer follows: `tine.col-aggregates:: prop:expense=sum`
+  totals what the cells print. ONE column carries the money, and the expense's own marker says
+  which kind it is: a record that is not done yet reads as the plan's **scheduled** cost (quieter,
+  with its marker at the value), the same column reads as the settled amount once it is done. A
   record outside the loaded working set — an expense homed on another day — still shows its amount:
   the cell resolves it through the same batched path an inline `((id))` uses.
 - **A tag added from the panel is a property (ADR 0094)** — the block's `Tags` row (click the

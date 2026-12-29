@@ -1,5 +1,5 @@
 import { For, Match, Show, Switch, createMemo, createResource, type JSX } from "solid-js";
-import { blockRef, formatForPage, isBlockRefUuid, node as docNode } from "../document";
+import { blockRef, formatForBlock, formatForPage, isBlockRefUuid, node as docNode } from "../document";
 import type { RefResolution } from "../vocab/refValue";
 import type { RefGroup } from "../types";
 import { openRefTarget } from "../blockRefActions";
@@ -10,6 +10,7 @@ import { blockRefTarget, resolveBlockBatched } from "../resolveBatch";
 import { internalLinkDest } from "../linkGesture";
 import { focusedPaneId } from "../panes";
 import { InlineText, PageRef } from "../render/inline";
+import { facetsFromDto, facetsOf } from "../render/facets";
 import { isFormulaField, type FieldId, type FieldValue } from "../sheet/fields";
 import { isShowsProperty, scalarFieldType, type FieldType } from "../sheet/config";
 import { blockRefIdOf, refTargetOf, shownValue } from "../sheet/shown";
@@ -106,6 +107,23 @@ export function FieldValueView(props: {
     const resolved = group();
     return id && resolved ? { kind: "block", id, group: resolved } : null;
   };
+  /** The record's own FACETS — from the live node when the editor holds it, from the resolver's
+   *  DTO otherwise. The same reader the outline, the panel and every cell use, so a looked-up
+   *  record is judged by its own state and never by a tag's field list. */
+  const facets = () => {
+    const found = target();
+    if (!found || found.kind !== "block") return null;
+    const live = docNode(found.id);
+    if (live) return facetsOf(live.raw, formatForBlock(found.id));
+    const dto = record();
+    return dto ? facetsFromDto(dto) : null;
+  };
+  /** The marker the shown record carries (`TODO`, `DOING`, `DONE`…), or null. */
+  const marker = (): string | null => facets()?.marker ?? null;
+  /** A record that is NOT done yet is the plan's ESTIMATE, not a spent amount: a booking whose
+   *  expense is still `TODO` reads as a scheduled cost, and the same column reads as the fact once
+   *  that expense is `DONE` — one column, and the record itself says which. */
+  const estimate = () => facets()?.done === false && marker() !== null;
   /** What the link's tooltip says: the record's own name, which the value alone may not carry. */
   const targetTitle = (): string | undefined => {
     const found = target();
@@ -275,14 +293,17 @@ export function FieldValueView(props: {
               {(place) => (
                 <span
                   class="sheet-geo-value"
-                  classList={{ "sheet-ref-link": target() !== null }}
+                  classList={{ "sheet-ref-link": target() !== null, "sheet-ref-estimate": estimate() }}
                   data-sheet-ref-link={refKey()}
                   data-map-value
                   title={targetTitle()}
                   onPointerEnter={(e) => showMapHover(place(), e.currentTarget as HTMLElement)}
                   onPointerLeave={() => hideMapHover()}
                   onClick={openTarget}
-                >{v().text}</span>
+                >
+                  <Show when={marker()}>{(m) => <span class={`block-marker marker-${m().toLowerCase()}`}>{m()}</span>}</Show>
+                  {v().text}
+                </span>
               )}
             </Show>)}
       </Match>
@@ -300,8 +321,12 @@ export function FieldValueView(props: {
                 path for a `ref` column (ADR 0086) and the SHOWN property for one that reads
                 through the value (ADR 0099). One click follows it (shift → sidebar, ctrl/meta → a
                 new tab, alt → the other pane); editing the reference itself stays where it was —
-                a double click, or the cell's own handle. */}
-            <span {...linkProps()}>{v().text}</span>
+                a double click, or the cell's own handle. A record that is not done yet carries its
+                marker here, so a plan reads as a plan and a spent amount as a fact. */}
+            <span {...linkProps()} classList={{ "sheet-ref-estimate": estimate() }}>
+              <Show when={marker()}>{(m) => <span class={`block-marker marker-${m().toLowerCase()}`}>{m()}</span>}</Show>
+              {v().text}
+            </span>
           </Show>
         )}
       </Match>

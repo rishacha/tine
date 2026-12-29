@@ -10,16 +10,27 @@
 }
 
 /* Any cell value that IS a reference wears this — a `ref` column's record, a column that SHOWS a
-   property of the record its value names, a place that names one (ADR 0099). The look is ONE rule:
-   the same dashed underline a page link has, firming up on hover, and a pointer. "Is this
-   clickable?" then has the same answer in every cell, whatever kind of reference it names. */
+   property of the record its value names, a place that names one (ADR 0099). ONE look, and it is
+   the app's own link colour (`--link-color`, what `.page-ref` wears) with an underline on hover:
+   "is this clickable?" has the same answer in every cell, whatever kind of reference it names. */
 .sheet-ref-link {
+  color: var(--link-color);
   cursor: pointer;
-  border-bottom: 1px dashed var(--border-color);
 }
 
 .sheet-ref-link:hover {
-  border-bottom-style: solid;
+  text-decoration: underline;
+}
+
+/* A reference whose record is NOT done yet (the marker it carries) is the plan's estimate, not a
+   spent amount, so its value reads quieter than a settled one — the number is the same number, in
+   the tone the app uses for a scheduled date. */
+.sheet-ref-estimate {
+  color: var(--text-muted);
+}
+
+.sheet-ref-estimate:hover {
+  color: var(--link-color);
 }
 
 /* A rollup cell's aggregate disclosure (§9.4): the number, then how many children could
