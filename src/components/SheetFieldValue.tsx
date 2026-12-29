@@ -6,7 +6,7 @@ import { openRefTarget } from "../blockRefActions";
 import { changed } from "../changeKeys";
 import { graphOwner, readOwned } from "../owned";
 import { readOr } from "../resourceRead";
-import { blockRefTarget, resolveBlockBatched } from "../resolveBatch";
+import { blockRefTarget, refBatchRevision, resolveBlockBatched } from "../resolveBatch";
 import { internalLinkDest } from "../linkGesture";
 import { focusedPaneId } from "../panes";
 import { InlineText, PageRef } from "../render/inline";
@@ -59,7 +59,9 @@ export function FieldValueView(props: {
   const [batched] = createResource(
     () => {
       const id = refId();
-      return id && isBlockRefUuid(id) && !docNode(id) ? `${id}\0${changed(`block:${id}`)}` : null;
+      // The batch revision is part of the key: a read RETIRED by a graph-epoch change is not an
+      // answer, so the cell re-asks instead of freezing its raw `((uuid))` as dead text.
+      return id && isBlockRefUuid(id) && !docNode(id) ? `${id}\0${changed(`block:${id}`)}\0${refBatchRevision()}` : null;
     },
     async () => {
       const id = refId();

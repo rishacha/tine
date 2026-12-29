@@ -57,7 +57,7 @@ import { CopyButton } from "./CopyButton";
 export { CopyButton } from "./CopyButton";
 import { isMobilePlatform } from "../nativeChrome";
 import { touchPrimary } from "../inputCapability";
-import { blockRefTarget, resolveBlockBatched } from "../resolveBatch";
+import { blockRefTarget, refBatchRevision, resolveBlockBatched } from "../resolveBatch";
 import { SourceTaskCheckbox } from "../components/SourceTaskCheckbox";
 import { blockRef, setRaw, flushPage, formatForPage, formatForBlock, isBlockRefUuid, node as docNode, pageHeaderProperties } from "../document";
 import { PaneContext, focusedPaneId, openRouteInOtherPane, openPdf } from "../panes";
@@ -1295,8 +1295,10 @@ function BlockRefView(props: { id: string; label?: string; spanAttrs?: SpanDomAt
   const insidePeek = useContext(PeekContext);
   let anchorEl: HTMLSpanElement | undefined;
   const [grpResource] = createResource(
-    // Not a UUID: nothing to resolve (OG's `parse-uuid` gate), so no lookup.
-    () => isBlockRefUuid(props.id) && `${props.id}\0${changed(`block:${props.id}`)}`,
+    // Not a UUID: nothing to resolve (OG's `parse-uuid` gate), so no lookup. The batch revision is
+    // part of the key because a read RETIRED by a graph-epoch change is not an answer: without it
+    // this reference kept painting its raw `((uuid))` as though the block were gone.
+    () => isBlockRefUuid(props.id) && `${props.id}\0${changed(`block:${props.id}`)}\0${refBatchRevision()}`,
     async () => {
       const result = await readOwned(graphOwner(), resolveBlockBatched(props.id));
       return result.kind === "current" ? result.value : null;

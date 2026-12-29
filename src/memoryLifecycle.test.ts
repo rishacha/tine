@@ -118,8 +118,10 @@ it("L10-04: queued and late answers cannot repopulate a reset binding", async ()
   await vi.waitFor(() => expect(read).toHaveBeenCalledWith(["old"]));
   const queued = resolveBlockBatched("queued");
   resetStore();
-  await expect(old).resolves.toBeNull();
-  await expect(queued).resolves.toBeNull();
+  // A retired read is UNKNOWN, not absent: after a reset the graph itself is gone, so claiming the
+  // block "does not exist" would be a statement about a graph that is no longer open.
+  await expect(old).resolves.toBeUndefined();
+  await expect(queued).resolves.toBeUndefined();
   finish([null]);
   await Promise.resolve(); await Promise.resolve();
   expect(resolutionCacheStats()).toEqual({ entries: 0, bytes: 0 });

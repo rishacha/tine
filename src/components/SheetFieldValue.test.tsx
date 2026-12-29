@@ -1,6 +1,8 @@
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { render } from "solid-js/web";
 import { backend } from "../backend";
+import { bumpGraphEpoch } from "../graphSession";
+import type { RefGroup } from "../types";
 import { setDoc } from "../document/model";
 import { initParser } from "../render/parse";
 import { formatBlockRefValue } from "../vocab/refValue";
@@ -175,6 +177,50 @@ it("draws the place a cell's PAGE names, and links to that page", () => {
     cell.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     expect(openedPage.openPage).toHaveBeenCalledTimes(1);
     expect(openedPage.openPage.mock.calls[0][0]).toBe("Ginger Mysuru");
+  } finally {
+    dispose();
+  }
+});
+
+// The trip's own shape, and the bug a person sees: the FIRST booking's expense is homed on another
+// day (a journal), so its cell is the one that has to ASK. When the graph epoch moves while that
+// read is in flight the answer must stay UNKNOWN — the batch evicts it and says so, and the cell
+// re-asks. Publishing it as a miss instead painted the raw `((uuid))` as inert text: a block
+// reference with a tooltip promising a click, and nothing on click.
+it("re-asks for a reference the graph epoch retired, instead of freezing the raw uuid", async () => {
+  load();
+  const id = "70800000-0000-4000-8000-0000000000cc";
+  const group: RefGroup = {
+    page: "2026-12-29",
+    kind: "journal",
+    blocks: [{ id, raw: "DONE Paid the flight — BLR → IXE, IndiGo 6E-7721", collapsed: false, children: [], properties: [["amount", "4480"]] }],
+  };
+  let complete!: (groups: (RefGroup | null)[]) => void;
+  const read = vi.spyOn(backend(), "resolveBlocks")
+    .mockImplementationOnce(() => new Promise((resolve) => { complete = resolve; }))
+    .mockResolvedValue([group]);
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => (
+    <FieldValueView
+      field="prop:expense"
+      fieldType={{ shows: "number", property: "amount" }}
+      value={{ raw: formatBlockRefValue(id), text: formatBlockRefValue(id) }}
+      page="South India trip"
+    />
+  ), root);
+  try {
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    bumpGraphEpoch();
+    complete([group]);
+    // The cell re-asks in the new epoch and shows the amount the expense carries, as the LINK to it.
+    await vi.waitFor(() => expect(root.querySelector(".sheet-ref-link")?.textContent).toBe("4480"));
+    const link = root.querySelector<HTMLElement>(".sheet-ref-link")!;
+    expect(link.dataset.sheetRefLink).toBe(id);
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(opened.openRefTarget).toHaveBeenCalledTimes(1);
+    // The cell asked again rather than keeping the retired answer (the reference renderer asks too).
+    expect(read.mock.calls.length).toBeGreaterThan(1);
   } finally {
     dispose();
   }

@@ -38,6 +38,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ### Fixed
 
+- **A reference to a record outside the opened page is still a clickable reference.** An `expense`
+  column cell prints the referenced expense's amount and follows a click to it — but the cells that
+  have to be *read* are the ones whose record lives elsewhere (a booking's expense homed on the day
+  it was paid, an expense on another day's journal). When the graph moved on while that read was in
+  flight — the journals feed adopting the day, a renamed page, a typography change, anything that
+  bumps the display epoch — the batch published the retired read as **absent**: the reference drew
+  its raw `((uuid))` with `block-ref-missing`, its own tooltip promising “click to go to the block”,
+  and a click did nothing. The miss was cached, so the cell stayed that way. A retired read is now
+  reported as UNKNOWN (ADR 0086's rule — never a false “deleted”), evicted so the next request asks
+  again, and announced through a batch revision that the reference renderer and a property-showing
+  cell put in their resource key: the cell re-asks in the new epoch and prints the amount it shows,
+  as the link to the record, as soon as the answer lands. A block whose answer was voided by its own
+  change reads the same way until its re-read arrives, instead of flashing as deleted on every save.
 - **A block's tag-declared properties stay out of the editor.** A block whose tag page declares
   columns edits its body alone — the tag page's table and the block's own property rows are where
   a `booking`'s `location::` or an `#expense`'s `amount::` is edited — and the editor decides

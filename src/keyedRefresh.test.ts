@@ -38,7 +38,10 @@ it("a partially invalidated batch rejects only its stale block and preserves the
   await resolveBlockBatched("a");
   const group = { page: "B", kind: "page" as const, blocks: [] };
   finish([group, group]);
-  await expect(a).resolves.toBeNull();
+  // `a`'s answer is void — its block changed while the batch was in flight — but the graph has not
+  // said the block is GONE, so the caller gets UNKNOWN (`undefined`), never a false `null`. Its own
+  // key advanced, so every reader re-asks and gets the new answer.
+  await expect(a).resolves.toBeUndefined();
   await expect(b).resolves.toEqual(group);
   expect(read).toHaveBeenCalledTimes(2);
   await expect(resolveBlockBatched("b")).resolves.toEqual(group);

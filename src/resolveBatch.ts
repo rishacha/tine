@@ -4,7 +4,7 @@ import { blockRef, resolveBlockRef, resolveGuideBlockRef } from "./document";
 import { graphEpoch } from "./graphSession";
 import { changeKeyHasConsumers, onChangeKeyReleased, onChangeKeysFlushed } from "./changeKeys";
 import { clearOnBindingInvalidated } from "./binding";
-import { createComputed, createRoot } from "solid-js";
+import { createComputed, createRoot, createSignal } from "solid-js";
 import { graphOwner, readOwned } from "./owned";
 import type { RefGroup } from "./types";
 
@@ -26,6 +26,16 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_ENTRY_BYTES = 1024 * 1024;
 const MAX_ENTRIES = 512;
 
+// A reader that SHOWS a resolved reference has to know when an answer was retired rather than
+// answered: the graph epoch moved while its read was in flight, so the batch evicts the id and the
+// reference is UNKNOWN again — it must re-ask, not keep rendering "there is no such block"
+// (ADR 0086's honesty rule: never a false deleted). The revision advances exactly when that
+// happens, and the reference renderer / a sheet cell that can read a property through a reference
+// puts it in its resource key, so a retired read re-resolves instead of freezing the raw `((uuid))`
+// as dead text. O(1) per reader.
+const [batchRevision, setBatchRevision] = createSignal(0);
+export const refBatchRevision = batchRevision;
+
 export const resolutionCacheStats = () => ({ entries: cache.size, bytes: [...cache.values()].reduce((n, entry) => n + entry.bytes, 0) });
 
 function trim(): void {
@@ -42,19 +52,29 @@ function trim(): void {
   }
 }
 
-function clear(): void {
-  for (const request of cache.values()) { request.invalidated = true; request.resolve(null); }
+/** Retire every answer this batch holds: the graph moved on (an epoch change or a store reset), so a
+ *  pending read is UNKNOWN — never "absent". `null` here is what left a reference to a block outside
+ *  the working set painting a dead `((uuid))`: the renderer treats `null` as an authoritative miss,
+ *  caches it, and never asks again. Retiring bumps {@link refBatchRevision}, so a reader that shows
+ *  the reference re-asks in the new epoch. O(entries). */
+function retire(): void {
+  if (cache.size === 0 && pending.size === 0) return;
+  for (const request of cache.values()) { request.invalidated = true; request.resolve(undefined); }
   cache.clear();
   pending.clear();
+  setBatchRevision((revision) => revision + 1);
 }
-clearOnBindingInvalidated(clear);
+
+clearOnBindingInvalidated(retire);
 onChangeKeyReleased(trim);
 onChangeKeysFlushed(affected => {
   for (const [id, entry] of cache) {
     if (affected && !affected.has(`block:${id}`)) continue;
     entry.invalidated = true;
     cache.delete(id);
-    if (pending.get(id) === entry) { pending.delete(id); entry.resolve(null); }
+    // The block's own key advanced, so every reader re-asks: the answer is UNKNOWN until then,
+    // not "absent" (a `null` here flashes a deleted-looking reference on every save).
+    if (pending.get(id) === entry) { pending.delete(id); entry.resolve(undefined); }
   }
   trim();
 });
@@ -64,7 +84,7 @@ createRoot(() => createComputed(() => { ensureCacheRev(); }));
 function ensureCacheRev() {
   const revision = graphEpoch();
   if (revision !== cacheRev) {
-    clear();
+    retire();
     cacheRev = revision;
   }
   return revision;
@@ -81,13 +101,19 @@ function flush() {
   void readOwned(owner, backend().resolveBlocks(batch))
     .then((result) => {
       if (result.kind === "stale") {
-        batch.forEach((id) => resolvers.get(id)?.resolve(null));
+        // The read was retired (the graph epoch moved while it was in flight): the answer is
+        // UNKNOWN, not absent. Publishing `null` here told every reader "this block does not
+        // exist", and the entry stayed cached — so a reference to a block outside the working set
+        // (an expense homed on another day, say) painted its raw `((uuid))` forever and did nothing
+        // when clicked. Evict so the next read asks again, and say unknown. O(batch).
+        retire();
+        batch.forEach((id) => resolvers.get(id)?.resolve(undefined));
         return;
       }
       const results = result.value;
       batch.forEach((id, i) => {
         const request = resolvers.get(id)!;
-        if (request.invalidated) { request.resolve(null); return; }
+        if (request.invalidated) { request.resolve(undefined); return; }
         // Backend miss → try the virtual in-app Guide (never on disk). No-op for
         // real graphs, so disk resolutions always win.
         const group = results[i] ?? resolveGuideBlockRef(id);
@@ -108,8 +134,10 @@ function flush() {
 }
 
 /** Resolve one visible block reference — coalesced and memoized for its landed
- *  block revision. `null` means absent; `undefined` means a failed read,
- *  reported through uiFailure and evicted so a later request can retry. */
+ *  block revision. `null` means absent; `undefined` means the answer is UNKNOWN —
+ *  a failed read, or a read retired because the graph epoch moved — reported
+ *  through uiFailure where there was one, evicted so a later request can retry,
+ *  and announced through {@link refBatchRevision} so a reader re-asks. */
 export function resolveBlockBatched(id: string): Promise<RefGroup | null | undefined> {
   ensureCacheRev();
   const hit = cache.get(id);
