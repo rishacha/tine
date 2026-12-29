@@ -362,7 +362,10 @@ coordinates, no lock-in.
   (`location:: [[Ginger Mysuru]]`) draws *that page's* place. A **ticket** is spelled the same way:
   the booking names a `#ticket` block and `confirmation=text:confirmation` prints the number that
   block carries, so the confirmation lives once, on the ticket, where the carrier and the seat can
-  live beside it. So a place is spelled once, on the
+  live beside it — and the ticket NAMES the expense it belongs to (`expense:: ((…))`), so its own
+  table reads the number and the cost (`ticket.md` declares `confirmation=text;expense=number:amount`,
+  summed in its footer), with the same marker telling a planned quote from a settled amount. So a
+  place is spelled once, on the
   page that owns the coordinates, and the cell is the hyperlink to it — shift-click opens it in the
   sidebar, where its own `{{map}}` block is the map you pan. Every reference a cell shows wears the
   app's own link colour and follows on ONE click — a `ref` record, a looked-up value, a place —
