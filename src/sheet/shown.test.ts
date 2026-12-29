@@ -2,7 +2,15 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { setDoc } from "../document/model";
 import { initParser } from "../render/parse";
 import type { FieldType } from "./config";
-import { readTargetPlace, refTargetOf, shownValue } from "./shown";
+import {
+  blockRefIdOf,
+  pageNameOf,
+  readDtoPlace,
+  readDtoProperty,
+  readTargetPlace,
+  refTargetOf,
+  shownValue,
+} from "./shown";
 
 // ADR 0099: a column can SHOW a property of the record its value points at — one hop, read from
 // the store a surface already has loaded. This is deliberately not ADR 0084's `lookup`, which
@@ -82,5 +90,46 @@ describe("shownValue — a column that shows a property of the record it points 
     expect(readTargetPlace({ kind: "block", id: PLACE })?.place.point).toEqual({ lat: 13.1986, lng: 77.7066 });
     expect(readTargetPlace({ kind: "page", page: "Ginger Mysuru" })?.place.label).toBe("Ginger Mysuru");
     expect(readTargetPlace({ kind: "block", id: EXPENSE })).toBeNull();
+  });
+});
+
+// A target OUTSIDE the working set (an expense homed on another day, a place page a reader has not
+// opened) is answered by the app's batched resolver; its DTO carries the same properties the store
+// would, so the cell can still SHOW the value and LINK to the record (ADR 0099).
+describe("shownValue — the same one-hop read for a target the store does not hold", () => {
+  const dto = { raw: "Paid the flight", properties: [["amount", "4480"]] as [string, string][] };
+  const PLACE_DTO = { raw: "A place", properties: [["location", "12.3045, 76.6589 @ Ginger Mysuru"]] as [string, string][] };
+
+  it("reads one property of a DTO, case-insensitively, and treats a blank as absent", () => {
+    load();
+    expect(readDtoProperty(dto, "amount")).toEqual({ text: "4480", raw: "4480" });
+    expect(readDtoProperty(dto, "AMOUNT")).toEqual({ text: "4480", raw: "4480" });
+    expect(readDtoProperty(dto, "note")).toBeNull();
+    expect(readDtoProperty({ properties: [["amount", "   "]] }, "amount")).toBeNull();
+    expect(readDtoProperty(undefined, "amount")).toBeNull();
+  });
+
+  it("reads a DTO's place through the key contract, never by guessing", () => {
+    expect(readDtoPlace(PLACE_DTO)?.place.point).toEqual({ lat: 12.3045, lng: 76.6589 });
+    expect(readDtoPlace(PLACE_DTO)?.place.label).toBe("Ginger Mysuru");
+    expect(readDtoPlace({ properties: [["location", "near the palace"]] })).toBeNull();
+  });
+
+  it("shows the record's property when the value names a block this store cannot see", () => {
+    load();
+    expect(shownValue(NUMBER_AMOUNT, value(`((${MISSING}))`), dto)).toEqual({ text: "4480", raw: "4480" });
+    expect(shownValue("geo", value(`((${MISSING}))`), PLACE_DTO)).toEqual({ text: "12.3045, 76.6589 @ Ginger Mysuru", raw: "12.3045, 76.6589 @ Ginger Mysuru" });
+    // No answer yet, and a value that names nobody: the reference the file writes, never a guess.
+    expect(shownValue(NUMBER_AMOUNT, value(`((${MISSING}))`))).toEqual(value(`((${MISSING}))`));
+    expect(shownValue("geo", value("12.9716, 77.5946"), dto)).toEqual(value("12.9716, 77.5946"));
+    expect(shownValue(NUMBER_AMOUNT, value("plain text"), dto)).toEqual(value("plain text"));
+  });
+
+  it("names what a value points at without asking the store", () => {
+    expect(blockRefIdOf(`((${MISSING}))`)).toBe(MISSING);
+    expect(blockRefIdOf("[[Ginger Mysuru]]")).toBeNull();
+    expect(blockRefIdOf("12.9716, 77.5946")).toBeNull();
+    expect(pageNameOf("[[Ginger Mysuru]]")).toBe("Ginger Mysuru");
+    expect(pageNameOf("((x))")).toBeNull();
   });
 });

@@ -356,9 +356,12 @@ coordinates, no lock-in.
   was actually paid), and a column declared `geo` whose value names a **place page**
   (`location:: [[Ginger Mysuru]]`) draws *that page's* place. So a place is spelled once, on the
   page that owns the coordinates, and the cell is the hyperlink to it — shift-click opens it in the
-  sidebar, where its own `{{map}}` block is the map you pan. A double-click still edits the
-  reference itself, a shown value is never edited in place (it belongs to the other record), and the
-  footer follows: `tine.col-aggregates:: prop:actual=sum` totals what the cells print.
+  sidebar, where its own `{{map}}` block is the map you pan. Every reference a cell shows wears the
+  same look (a dashed underline that firms on hover, whatever it names), a double-click still edits
+  the reference itself, a shown value is never edited in place (it belongs to the other record),
+  and the footer follows: `tine.col-aggregates:: prop:actual=sum` totals what the cells print. A
+  record outside the loaded working set — an expense homed on another day — still shows its amount:
+  the cell resolves it through the same batched path an inline `((id))` uses.
 - **A tag added from the panel is a property (ADR 0094)** — the block's `Tags` row (click the
   chips, or **+**) suggests the graph's tags: one the graph uses, one typed in this session, or a
   page that declares itself a tag (a `tine.fields::` schema, `tine.tag-table:: true`) — so a tag

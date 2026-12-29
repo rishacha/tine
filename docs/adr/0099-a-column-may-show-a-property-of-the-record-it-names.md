@@ -36,6 +36,16 @@ contract, so a `geo` column whose value names a record draws **that** record's p
 - **It never writes.** A shown value is another record's data, so a cell that shows it is read-only
   in place: no inline editor, no write-through. The edit belongs on that record — which is where the
   link goes.
+- **Every reference in a cell LOOKS like one.** A value that IS a reference wears `.sheet-ref-link`:
+  the same dashed underline a page link has, firming to solid on hover, plus a pointer — whatever
+  kind of reference it names (a `ref` column's record, a looked-up value, a place). "Is this
+  clickable?" therefore has ONE answer in a sheet, and it is the same answer for all of them.
+- **A record outside the working set still answers.** The store is the fast path, but an expense
+  homed on another day is not in it. The cell resolves it through the app's ONE batched path
+  (`resolveBatch` — the same one an inline `((id))` uses): the property is read from the resolved
+  DTO's own `properties`, and the click follows through `blockRefTarget`, the shared answerer for
+  where a block lives and the page it lands on. Coalesced per tick, cached, re-resolved when that
+  block's change key advances — and the store wins the moment its page arrives.
 - **No vocabulary is needed to display** (the vocabulary keeps its job for the plain `ref` column
   and for the picker, ADR 0086). A reference this store cannot see keeps today's spelling: the raw
   token, drawn by the renderer's own block/page reference.
@@ -60,3 +70,7 @@ contract, so a `geo` column whose value names a record draws **that** record's p
   the cell reads through the document on each draw.
 - A place can now be a page, which is what makes "the column links to the page that has the location
   block" true, and keeps one place spelled once.
+- A place PAGE that is not loaded still shows its place: the value's page link is drawn (as any page
+  link is), and the coordinates — square and label — appear as soon as the page is in the working
+  set. Reading a page's place from outside the working set would need a batched page read, which is
+  a later step, deliberately not guessed at here.

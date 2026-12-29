@@ -9,6 +9,19 @@
   cursor: pointer;
 }
 
+/* Any cell value that IS a reference wears this — a `ref` column's record, a column that SHOWS a
+   property of the record its value names, a place that names one (ADR 0099). The look is ONE rule:
+   the same dashed underline a page link has, firming up on hover, and a pointer. "Is this
+   clickable?" then has the same answer in every cell, whatever kind of reference it names. */
+.sheet-ref-link {
+  cursor: pointer;
+  border-bottom: 1px dashed var(--border-color);
+}
+
+.sheet-ref-link:hover {
+  border-bottom-style: solid;
+}
+
 /* A rollup cell's aggregate disclosure (§9.4): the number, then how many children could
    not contribute. The query summary's `.qs-skip` (app.css) in a sheet cell — muted and
    smaller, NEVER part of the cell's value text, so no reader mistakes it for the number. */

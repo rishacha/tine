@@ -1,13 +1,18 @@
-import { For, Match, Show, Switch, createMemo, type JSX } from "solid-js";
-import { blockRef, formatForPage } from "../document";
+import { For, Match, Show, Switch, createMemo, createResource, type JSX } from "solid-js";
+import { blockRef, formatForPage, isBlockRefUuid, node as docNode } from "../document";
 import type { RefResolution } from "../vocab/refValue";
+import type { RefGroup } from "../types";
 import { openRefTarget } from "../blockRefActions";
+import { changed } from "../changeKeys";
+import { graphOwner, readOwned } from "../owned";
+import { readOr } from "../resourceRead";
+import { blockRefTarget, resolveBlockBatched } from "../resolveBatch";
 import { internalLinkDest } from "../linkGesture";
 import { focusedPaneId } from "../panes";
 import { InlineText, PageRef } from "../render/inline";
 import { isFormulaField, type FieldId, type FieldValue } from "../sheet/fields";
 import { isShowsProperty, scalarFieldType, type FieldType } from "../sheet/config";
-import { refTargetOf, shownValue } from "../sheet/shown";
+import { blockRefIdOf, refTargetOf, shownValue } from "../sheet/shown";
 import { parseIsoDateLike } from "../sheet/typed";
 import { cellView, isEnumFieldType, type CellView } from "../sheet/cellPresentation";
 import type { FormulaValue } from "../sheet/formula";
@@ -20,6 +25,12 @@ import { openPage } from "../router";
 import { linkPageKind } from "../pageIndex";
 import { parseGeoValue } from "../map/geo";
 import { hideMapHover, showMapHover } from "../map/hover";
+
+/** Where a cell's reference points, with everything a click needs: a block (with the resolver's
+ *  own answer for where it lives, when this store does not hold it) or a page. */
+type RefLink =
+  | { kind: "block"; id: string; group?: RefGroup }
+  | { kind: "page"; page: string };
 
 /** Render one field value in its declared presentation; read-only and O(value length).
  *  WHAT to show is `cellView` (shared with the static export); this only draws it. */
@@ -34,34 +45,66 @@ export function FieldValueView(props: {
   resolveRef?: (id: string) => RefResolution | null;
   onControlClick?: (e: MouseEvent) => void;
 }): JSX.Element {
+  /** Does this column read THROUGH its value? A `ref`, a place (`geo`), or a declared
+   *  `<type>:<property>` (ADR 0099) — every other column keeps its own spelling. */
+  const through = () => props.fieldType === "ref" || props.fieldType === "geo" || isShowsProperty(props.fieldType);
+  /** The block a `((uuid))` value names, whether or not this store has it. */
+  const refId = () => (props.field.startsWith("prop:") && through() ? blockRefIdOf(props.value?.raw ?? props.value?.text ?? "") : null);
+  /** A target OUTSIDE the working set — an expense homed on another day — is resolved through the
+   *  app's ONE batched path, exactly as an inline `((id))` is: coalesced per tick, cached, and
+   *  re-resolved when that block's own change key advances. The store stays the fast path: a block
+   *  the editor holds is read live, never through the backend (`docNode(id)` in the source closes
+   *  the resource the moment the page arrives). */
+  const [batched] = createResource(
+    () => {
+      const id = refId();
+      return id && isBlockRefUuid(id) && !docNode(id) ? `${id}\0${changed(`block:${id}`)}` : null;
+    },
+    async () => {
+      const id = refId();
+      if (!id) return null;
+      const result = await readOwned(graphOwner(), resolveBlockBatched(id));
+      return result.kind === "current" ? result.value : null;
+    },
+  );
+  const group = (): RefGroup | null => readOr(batched, null, "the record a cell points at") ?? null;
+  /** THE record this cell shows and links to: the store's node, or the resolver's own answer. */
+  const record = () => group()?.blocks?.[0];
   /** WHAT this cell shows: its own value, or — for a column that points at a record and SHOWS a
-   *  property of it (`expense=number:amount`, a `location` that names a place page) — that
-   *  record's property, read in one hop (ADR 0099). Everything below draws `shown()`, so a
-   *  looked-up value is presented exactly as the type it was declared to have. */
-  const shown = () => shownValue(props.fieldType, props.value);
+   *  property of it (`actual=number:amount`, a `location` that names a place) — that record's
+   *  property, read in one hop (ADR 0099). Everything below draws `shown()`, so a looked-up value
+   *  is presented exactly as the type it was declared to have. */
+  const shown = () => shownValue(props.fieldType, props.value, record());
   const view = createMemo(() => cellView(props.field, props.fieldType, shown(), props.formulaValue, props.resolveRef));
   /** The place a geo-typed cell names, or null: only a column DECLARED `geo` gets the map
    *  square, so a bare coordinate pair in a text column stays text (ADR 0098). A column that
-   *  SHOWS a place reads the pair from the record its value points at (ADR 0099), so the square
-   *  follows the reference. */
+   *  SHOWS a place reads the pair from the record its value points at — the store's node, or the
+   *  resolver's answer for a page that is not loaded (ADR 0099) — so the square follows the
+   *  reference. */
   const geoPlace = () =>
     scalarFieldType(props.fieldType) === "geo" ? parseGeoValue(shown()?.raw ?? shown()?.text ?? "") : null;
-  /** The record this cell's value POINTS AT, when the app can see it: the cell is then the LINK
-   *  to it — a block reference lands on the page that holds the block, a page link on the page —
-   *  so one click follows it through the app's own link gesture (shift → sidebar, ctrl/meta → a
-   *  new tab, alt → the other pane) while a double click still edits the REFERENCE itself.
+  /** The record this cell's value POINTS AT, when the app can see it: the cell is then the LINK to
+   *  it — a block reference lands on the page that holds the block, a page link on the page — and
+   *  it looks like one (`.sheet-ref-link`). One click follows it through the app's own link
+   *  gesture (shift → sidebar, ctrl/meta → a new tab, alt → the other pane) while a double click
+   *  still edits the REFERENCE itself.
    *
    *  A plain `ref` column answers through the configured vocabulary (ADR 0086: tri-state, never a
-   *  false “deleted” ⚠). A column that SHOWS a property answers through the store, because
-   *  reading that property needs no vocabulary. Every other column keeps its own spelling: a bare
-   *  `((id))` in a text column is drawn by the renderer's own block reference. */
-  const target = () => {
-    if (!props.field.startsWith("prop:")) return null;
-    if (!(props.fieldType === "ref" || props.fieldType === "geo" || isShowsProperty(props.fieldType))) return null;
+   *  false “deleted” ⚠). A column that SHOWS a property answers through the store and the batched
+   *  resolver, because reading that property needs no vocabulary. Every other column keeps its own
+   *  spelling: a bare `((id))` in a text column is drawn by the renderer's own block reference. */
+  const target = (): RefLink | null => {
+    if (!props.field.startsWith("prop:") || !through()) return null;
     const found = refTargetOf(props.value?.raw ?? props.value?.text ?? "");
-    if (!found) return null;
-    if (props.fieldType !== "ref") return found;
-    return found.kind === "block" && props.resolveRef?.(found.id)?.kind === "resolved" ? found : null;
+    if (found) {
+      if (props.fieldType !== "ref") return found;
+      return found.kind === "block" && props.resolveRef?.(found.id)?.kind === "resolved" ? found : null;
+    }
+    // Not in the store, but the resolver answered: it knows the page and kind the block lives on,
+    // which is the same answer an inline `((id))` click navigates by.
+    const id = refId();
+    const resolved = group();
+    return id && resolved ? { kind: "block", id, group: resolved } : null;
   };
   /** What the link's tooltip says: the record's own name, which the value alone may not carry. */
   const targetTitle = (): string | undefined => {
@@ -69,7 +112,7 @@ export function FieldValueView(props: {
     if (!found) return undefined;
     if (found.kind === "page") return found.page;
     const resolved = props.resolveRef?.(found.id);
-    return resolved?.kind === "resolved" ? resolved.path : props.value?.text;
+    return resolved?.kind === "resolved" ? resolved.path : (group()?.path ?? props.value?.text);
   };
   /** Follow the reference: the block on its page, or the page itself. */
   const openTarget = (e: MouseEvent) => {
@@ -77,8 +120,10 @@ export function FieldValueView(props: {
     if (!found) return;
     e.preventDefault();
     e.stopPropagation();
-    if (found.kind === "block") openRefTarget(blockRef(found.id), internalLinkDest(e), focusedPaneId());
-    else openPage(found.page, linkPageKind(found.page));
+    if (found.kind === "block") {
+      const ref = found.group ? blockRefTarget(found.id, found.group) : blockRef(found.id);
+      openRefTarget(ref, internalLinkDest(e), focusedPaneId());
+    } else openPage(found.page, linkPageKind(found.page));
   };
   /** A stable name for the reference a test (or a stylesheet) can look for. */
   const refKey = (): string | undefined => {

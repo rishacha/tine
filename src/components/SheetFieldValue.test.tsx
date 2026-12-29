@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { render } from "solid-js/web";
+import { backend } from "../backend";
 import { setDoc } from "../document/model";
 import { initParser } from "../render/parse";
 import { formatBlockRefValue } from "../vocab/refValue";
@@ -26,6 +27,7 @@ beforeAll(() => initParser());
 afterEach(() => {
   opened.openRefTarget.mockClear();
   openedPage.openPage.mockClear();
+  vi.restoreAllMocks();
   hideMapHover();
   document.body.innerHTML = "";
 });
@@ -173,6 +175,63 @@ it("draws the place a cell's PAGE names, and links to that page", () => {
     cell.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     expect(openedPage.openPage).toHaveBeenCalledTimes(1);
     expect(openedPage.openPage.mock.calls[0][0]).toBe("Ginger Mysuru");
+  } finally {
+    dispose();
+  }
+});
+
+// A record the store does NOT hold — an expense homed on another day, a place block on a page
+// nobody opened — is answered by the app's batched resolver, the same one an inline `((id))` uses
+// (GH #708). The column still SHOWS the property it declares, and still IS the link to the record.
+it("shows and follows the property of a record the store has not loaded", async () => {
+  load();
+  const id = "70800000-0000-4000-8000-0000000000aa";
+  const target = { id, raw: "Paid the flight", collapsed: false, children: [], properties: [["amount", "4480"]] as [string, string][] };
+  vi.spyOn(backend(), "resolveBlocks").mockResolvedValue([{ page: "2026-12-29", kind: "journal" as const, blocks: [target] }]);
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => (
+    <FieldValueView
+      field="prop:actual"
+      fieldType={{ shows: "number", property: "amount" }}
+      value={{ raw: formatBlockRefValue(id), text: formatBlockRefValue(id) }}
+      page="South India trip"
+    />
+  ), root);
+  try {
+    await vi.waitFor(() => expect(root.querySelector(".sheet-ref-link")?.textContent).toBe("4480"));
+    const link = root.querySelector<HTMLElement>(".sheet-ref-link")!;
+    expect(link.dataset.sheetRefLink).toBe(id);
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(opened.openRefTarget).toHaveBeenCalledTimes(1);
+    // The resolver's own answer for where the block lives — the answerer an inline ((id)) uses.
+    expect(opened.openRefTarget.mock.calls[0][0]).toMatchObject({ uuid: id, page: "2026-12-29", pageKind: "journal" });
+  } finally {
+    dispose();
+  }
+});
+
+it("draws the place a location BLOCK names when the store has not loaded it, and links to it", async () => {
+  load();
+  const id = "70800000-0000-4000-8000-0000000000bb";
+  const target = { id, raw: "Ginger Mysuru", collapsed: false, children: [], properties: [["location", "12.3045, 76.6589 @ Ginger Mysuru"]] as [string, string][] };
+  vi.spyOn(backend(), "resolveBlocks").mockResolvedValue([{ page: "Places", kind: "page" as const, blocks: [target] }]);
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => (
+    <FieldValueView field="prop:location" fieldType="geo" value={{ raw: formatBlockRefValue(id), text: formatBlockRefValue(id) }} page="South India trip" />
+  ), root);
+  try {
+    await vi.waitFor(() => expect(root.querySelector(".sheet-geo-value")?.textContent).toBe("Ginger Mysuru"));
+    const cell = root.querySelector<HTMLElement>(".sheet-geo-value")!;
+    expect(cell.classList.contains("sheet-ref-link")).toBe(true);
+    // The square follows the same answer: the pair comes from the block the value names.
+    cell.dispatchEvent(new Event("pointerenter"));
+    expect(mapHover()?.place).toEqual({ point: { lat: 12.3045, lng: 76.6589 }, label: "Ginger Mysuru" });
+    hideMapHover();
+    cell.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(opened.openRefTarget).toHaveBeenCalledTimes(1);
+    expect(opened.openRefTarget.mock.calls[0][0]).toMatchObject({ uuid: id, page: "Places" });
   } finally {
     dispose();
   }

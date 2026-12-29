@@ -30,12 +30,12 @@ const PAGE_LINK = /^\[\[([^\]\n\r]+)\]\]$/;
 
 /** What a value points at: a block reference to a block this store has loaded, or a page link to
  *  a page it has loaded. Null in every other case — a plain value, a malformed token, or a target
- *  this store cannot see — because "cannot say" must never become a claim (ADR 0086). O(1). */
+ *  this store cannot see — because "cannot say" must never become a claim (ADR 0086). A caller
+ *  that can ask someone else (the cell's own batched resolver) does so itself. O(1). */
 export function refTargetOf(raw: string | null | undefined): RefTarget | null {
-  if (!raw) return null;
-  const id = parseBlockRefValue(raw);
+  const id = blockRefIdOf(raw);
   if (id) return docNode(id) ? { kind: "block", id } : null;
-  const page = PAGE_LINK.exec(raw.trim())?.[1]?.trim();
+  const page = pageNameOf(raw);
   return page && pageByName(page) ? { kind: "page", page } : null;
 }
 
@@ -61,15 +61,67 @@ export function readTargetPlace(target: RefTarget): { value: FieldValue; place: 
   return null;
 }
 
+/** The block id a value names (`((uuid))`), whether or not this store has the block — the caller
+ *  decides what to do about a target outside the working set (the batched resolver answers for
+ *  those, `resolveBatch`). O(value). */
+export function blockRefIdOf(raw: string | null | undefined): string | null {
+  return raw ? parseBlockRefValue(raw) : null;
+}
+
+/** The page a value names (`[[Page]]`), whether or not this store has the page. O(value). */
+export function pageNameOf(raw: string | null | undefined): string | null {
+  return raw ? (PAGE_LINK.exec(raw.trim())?.[1]?.trim() ?? null) : null;
+}
+
+/** One property of a resolved DTO — the same one-hop read as {@link readTargetProperty}, for a
+ *  target outside the loaded working set: an expense homed on another day is not in the store, and
+ *  the batched resolver's answer (`RefGroup.blocks[0]`) already carries its properties. O(property
+ *  text). */
+export function readDtoProperty(
+  block: { properties?: readonly (readonly [string, string])[] } | undefined,
+  property: string,
+): FieldValue | null {
+  const normalized = property.trim().toLowerCase();
+  const found = block?.properties?.find(([key]) => key.trim().toLowerCase() === normalized);
+  const text = found?.[1]?.trim() ?? "";
+  return text ? { text, raw: text } : null;
+}
+
+/** The place a DTO's properties name, through the same key contract (ADR 0098/0099). */
+export function readDtoPlace(
+  block: { properties?: readonly (readonly [string, string])[] } | undefined,
+): { value: FieldValue; place: GeoValue } | null {
+  for (const key of LOCATION_KEYS) {
+    const value = readDtoProperty(block, key);
+    const place = value ? parseGeoValue(value.raw ?? value.text) : null;
+    if (value && place) return { value, place };
+  }
+  return null;
+}
+
 /** The value a cell SHOWS, given its declared type (ADR 0099): the target's named property when
  *  the type names one, the target's PLACE when the column is a `geo` (whose place is a contract,
  *  not a name), and the value itself in every other case — which includes a value that points at
- *  nothing this store can see, so the cell keeps the reference the file writes. O(one hop). */
-export function shownValue(type: FieldType | undefined, value: FieldValue | null | undefined): FieldValue | null {
+ *  nothing this store can see, so the cell keeps the reference the file writes.
+ *
+ *  `resolved` is the batched resolver's answer for a target OUTSIDE the loaded working set (the
+ *  cell's own `createResource`): the DTO carries the same properties the store would, so a column
+ *  can show the amount of an expense homed on another day. O(one hop). */
+export function shownValue(
+  type: FieldType | undefined,
+  value: FieldValue | null | undefined,
+  resolved?: { properties?: readonly (readonly [string, string])[] } | null,
+): FieldValue | null {
   if (!value) return null;
   const property = isShowsProperty(type) ? type.property : type === "geo" ? null : undefined;
   if (property === undefined) return value;
-  const target = refTargetOf(value.raw ?? value.text);
-  if (!target) return value;
-  return (property === null ? readTargetPlace(target)?.value : readTargetProperty(target, property)) ?? value;
+  const raw = value.raw ?? value.text;
+  const target = refTargetOf(raw);
+  if (target) {
+    return (property === null ? readTargetPlace(target)?.value : readTargetProperty(target, property)) ?? value;
+  }
+  // Not in the store: but the value still NAMES a record, and if the batched resolver answered
+  // for it, the same property is there to read.
+  if (!resolved || !blockRefIdOf(raw)) return value;
+  return (property === null ? readDtoPlace(resolved)?.value : readDtoProperty(resolved, property)) ?? value;
 }
