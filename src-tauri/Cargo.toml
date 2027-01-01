@@ -135,6 +135,10 @@ tauri-plugin-updater = { version = "2", default-features = false, features = ["n
 # Schannel through native-tls plus the system proxy. Pinned by the guard test
 # `quick_share_tls_is_declared_for_every_shipped_target`.
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy"] }
+# The agent's key vault (ADR 0081 §Secrets) on Windows: the Credential Manager.
+# `src/agent/secrets.rs` compiles this backend whenever `target_os = "windows"`;
+# same declaration pattern as the Linux/macOS entries.
+keyring = { version = "4.2.0", default-features = false, features = ["v1", "windows-native-keyring-store"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 # System tray (GH #625): desktop only, so the feature is requested only here.
@@ -179,6 +183,12 @@ gdkwayland-sys = { version = "0.18.2", features = ["v3_24_22"] }
 # while the single-instance plugin forwards `--capture`. XInitThreads must run
 # before any GTK/Xlib call or XCB can abort the short-lived forwarder.
 x11 = { version = "2.21.0", features = ["xlib"] }
+# The agent's key vault (ADR 0081 §Secrets) on Linux: the Secret Service over
+# zbus (pure Rust — no libdbus to link). `src/agent/secrets.rs` compiles this
+# backend whenever `target_os = "linux"`, so the dependency MUST be declared
+# here or the crate does not link (E0433: unresolved `keyring`). `v1` and the
+# zbus store crate are already in Cargo.lock, so this adds no new vendor sources.
+keyring = { version = "4.2.0", default-features = false, features = ["v1", "zbus-secret-service-keyring-store"] }
 # SIGKILL WebKitGTK's helper subprocesses at quit so they don't run their GL/EGL
 # driver atexit teardown (which double-frees → SIGABRT coredump on many Mesa/driver
 # combos). See platform::kill_webkit_children and GH #28.

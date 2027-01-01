@@ -64,7 +64,7 @@ let
   npmDeps = fetchNpmDeps {
     name = "tine-${version}-npm-deps";
     src = ../.;
-    hash = "sha256-LhRtpv8ZDXbsbUhDh6PqgUDy3VFaBa9OdcWLx0yL580=";
+    hash = "sha256-t2tAJ1vUf92sZPqEqPMrZPJTpSN8P5R5DcAnAvLfN9g=";
   };
 in
 rustPlatform.buildRustPackage {
